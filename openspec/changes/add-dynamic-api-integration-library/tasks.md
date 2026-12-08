@@ -74,9 +74,10 @@
 ## 13. Integration verification and packaging
 
 - [ ] 13.1 Run an end-to-end test with the EF stores, WireMock and a published `Order.Created` event through Live, Shadow and Off; verify the expected HTTP calls, log records and hook calls
-- [ ] 13.2 Configure NuGet packaging (metadata, SourceLink, XML docs); verify that `dotnet pack` produces both packages and that `Core.nupkg` has no EF dependency
+- [ ] 13.2 Configure public NuGet.org packaging (MIT `PackageLicenseExpression`, SourceLink, `.snupkg` symbols, package README and icon, XML docs, deterministic builds); verify that `dotnet pack` produces both packages, that `Core.nupkg` has no EF dependency, and that the package validates with `dotnet nuget verify` or NuGet Package Explorer
+- [ ] 13.3 Add a `LICENSE` (MIT) file and a release workflow that publishes to NuGet.org from a version tag using an API key stored as a CI secret; verify with a dry run that packs without pushing
 
 ## Workflow follow-up
 
-- `add-transactional-outbox` is specified as a separate change. Remaining recommended follow-ups, in priority order: `add-oauth2-client-credentials-auth`, `add-tenant-scoping`, `add-configuration-audit-trail`, `add-log-retention`, health checks.
+- `add-transactional-outbox` is specified as a separate change. Remaining recommended follow-ups, in priority order: `add-oauth2-client-credentials-auth`, `add-tenant-scoping`, `add-log-retention`, health checks, and, optionally, `add-configuration-audit-trail` (no compliance need).
 - Archive this change once it is implemented and reviewed.

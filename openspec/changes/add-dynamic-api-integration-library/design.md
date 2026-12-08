@@ -105,6 +105,10 @@ Not applicable (greenfield). Releases start at `0.x` pre-release NuGet versions 
 
 **D15 – Follow-up order:** `add-transactional-outbox` is specified now as its own change (database outbox table plus a background worker, with a seam for a broker transport, and ordering per partition key). The rest stay deferred: OAuth2 client credentials (the first auth type to add), tenant scoping, configuration audit trail, log retention (default 30 days, configurable), and health checks.
 
+**D16 – Distribution:** both packages are published publicly on NuGet.org under the MIT licence, with SourceLink, symbol packages (`.snupkg`), a package README and an icon.
+
+**D17 – Configuration audit trail:** there is no compliance requirement, so `add-configuration-audit-trail` is downgraded to optional and has the lowest follow-up priority.
+
 ## Open Questions
 
-- Package licence and feed (public NuGet.org or private). This affects only packaging metadata in task 13.2.
+- Whether consumers will be multi-tenant (deciding `add-tenant-scoping`). This does not affect this change's tasks.
