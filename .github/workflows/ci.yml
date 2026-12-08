@@ -37,7 +37,7 @@ jobs:
         run: dotnet build DynamicApiIntegration.sln --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test DynamicApiIntegration.sln --configuration Release --no-build --logger trx --results-directory TestResults
+        run: dotnet test DynamicApiIntegration.sln --configuration Release --no-build --blame-hang-timeout 5m --logger trx --results-directory TestResults
 
       - name: Upload test results
         if: always()

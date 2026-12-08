@@ -36,11 +36,11 @@
 
 ## 6. Resilience (retry-resilience)
 
-- [ ] 6.1 Implement `ResiliencePipelineFactory` (retry conditions, backoff strategies, jitter, `Retry-After` with cap, the overall budget) keyed by endpoint, subscription and configuration version; verify the exponential delay and Retry-After tests with a fake `TimeProvider`
-- [ ] 6.2 Implement the idempotency key (stable across attempts) and the POST/PATCH retry gating; verify with WireMock that all attempts carry the same key
-- [ ] 6.3 Implement the circuit breaker and concurrency limiter per endpoint (`CircuitOpen`, `Throttled`); verify the open, half-open and throttle scenarios
-- [ ] 6.4 Verify that caller cancellation during backoff throws `OperationCanceledException` and that no more attempts are made
-- [ ] 6.5 Partition the circuit breaker and concurrency limiter by tenant; verify that an open circuit for Acme on a shared endpoint does not block Globex
+- [x] 6.1 Implement `ResiliencePipelineFactory` (retry conditions, backoff strategies, jitter, `Retry-After` with cap, the overall budget) keyed by endpoint, subscription and configuration version; verify the exponential delay and Retry-After tests with a fake `TimeProvider`
+- [x] 6.2 Implement the idempotency key (stable across attempts) and the POST/PATCH retry gating; verify with WireMock that all attempts carry the same key
+- [x] 6.3 Implement the circuit breaker and concurrency limiter per endpoint (`CircuitOpen`, `Throttled`); verify the open, half-open and throttle scenarios
+- [x] 6.4 Verify that caller cancellation during backoff throws `OperationCanceledException` and that no more attempts are made
+- [x] 6.5 Partition the circuit breaker and concurrency limiter by tenant; verify that an open circuit for Acme on a shared endpoint does not block Globex
 
 ## 7. Execution modes, engine and logging (execution-modes, api-execution, execution-logging)
 

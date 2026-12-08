@@ -3,6 +3,8 @@
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Polly.Core" />
+    <PackageReference Include="Polly.RateLimiting" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DynamicApiIntegration.Core.Tests" />

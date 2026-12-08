@@ -27,6 +27,9 @@ public sealed class HeaderBuildContext
     /// <summary>Runtime extra headers from the execution request.</summary>
     public IReadOnlyList<HeaderEntry> RuntimeHeaders { get; init; } = [];
 
+    /// <summary>The idempotency header, applied after runtime headers and sent as is (not rendered as a template).</summary>
+    public HeaderEntry? IdempotencyHeader { get; init; }
+
     /// <summary>What authentication adds; applied last.</summary>
     public AuthenticationResult Authentication { get; init; } = AuthenticationResult.Empty;
 
@@ -154,6 +157,14 @@ public sealed class HeaderCollectionBuilder : IHeaderCollectionBuilder
 
                 headers.Add(header);
             }
+        }
+
+        if (context.IdempotencyHeader is { } idempotency)
+        {
+            CheckName(idempotency.Name);
+            CheckValue(idempotency.Name, idempotency.Value);
+            headers.RemoveAll(h => h.Name.Equals(idempotency.Name, StringComparison.OrdinalIgnoreCase));
+            headers.Add(new BuiltHeader(idempotency.Name, idempotency.Value, idempotency.Value));
         }
 
         foreach (var (name, value) in context.Authentication.Headers)
