@@ -44,10 +44,10 @@
 
 ## 7. Execution modes, engine and logging (execution-modes, api-execution, execution-logging)
 
-- [ ] 7.1 Implement `ExecutionModeResolver` with precedence and the `MaxAllowedExecutionMode` cap; verify a table-driven test of every precedence and cap combination
-- [ ] 7.2 Implement `ApiExecutionEngine`, branching for Live, Shadow and Off, error categorization, and results returned rather than thrown; verify that Shadow makes no HTTP calls (WireMock receives zero requests) and that Off writes no log and runs no hook; also verify the execution-time scenarios from `specs/integration-configuration` (missing auth as `None` and as an error, invalid stored data, inactive endpoint, unknown subscription, cancellation during lookup sends nothing) and the tenant-isolation execution scenarios (invalid tenant id rejected before lookup, probing by id returns the same message as a missing id)
-- [ ] 7.3 Implement `DefaultLogSanitizer` (header, query and nested JSON/form key redaction, sensitive tokens, raw-body policy, truncation, error message sanitization); verify a test for each scenario in `specs/execution-logging`
-- [ ] 7.4 Implement log record assembly (one record per execution, attempt summary, configuration version marker, tenant id, `{{TenantId}}` token, tenant passed to secret and token resolvers), with log-store failures isolated; verify that a throwing log store still returns the normal result
+- [x] 7.1 Implement `ExecutionModeResolver` with precedence and the `MaxAllowedExecutionMode` cap; verify a table-driven test of every precedence and cap combination
+- [x] 7.2 Implement `ApiExecutionEngine`, branching for Live, Shadow and Off, error categorization, and results returned rather than thrown; verify that Shadow makes no HTTP calls (WireMock receives zero requests) and that Off writes no log and runs no hook; also verify the execution-time scenarios from `specs/integration-configuration` (missing auth as `None` and as an error, invalid stored data, inactive endpoint, unknown subscription, cancellation during lookup sends nothing) and the tenant-isolation execution scenarios (invalid tenant id rejected before lookup, probing by id returns the same message as a missing id)
+- [x] 7.3 Implement `DefaultLogSanitizer` (header, query and nested JSON/form key redaction, sensitive tokens, raw-body policy, truncation, error message sanitization); verify a test for each scenario in `specs/execution-logging`
+- [x] 7.4 Implement log record assembly (one record per execution, attempt summary, configuration version marker, tenant id, `{{TenantId}}` token, tenant passed to secret and token resolvers), with log-store failures isolated; verify that a throwing log store still returns the normal result
 
 ## 8. Outcome hooks (outcome-hooks)
 

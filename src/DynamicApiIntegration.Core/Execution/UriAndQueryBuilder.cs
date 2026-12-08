@@ -80,6 +80,36 @@ public static class UriAndQueryBuilder
         return result;
     }
 
+    /// <summary>
+    /// Composes a URL the same way as <see cref="Build"/> but without validating it, for logging (for example from
+    /// redacted path and query text). Returns null when the base URL is not absolute.
+    /// </summary>
+    internal static string? ComposeForLog(string baseUrl, string? relativePath, string? query, IEnumerable<KeyValuePair<string, string>>? extraParameters)
+    {
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri))
+        {
+            return null;
+        }
+
+        var path = relativePath ?? string.Empty;
+        var pathQuery = string.Empty;
+        var q = path.IndexOf('?', StringComparison.Ordinal);
+        if (q >= 0)
+        {
+            pathQuery = path[(q + 1)..];
+            path = path[..q];
+        }
+
+        var finalPath = path.Length == 0 ? baseUri.AbsolutePath : baseUri.AbsolutePath.TrimEnd('/') + "/" + path.TrimStart('/');
+        var queryText = MergeQuery(baseUri.Query, pathQuery, query);
+        if (extraParameters is not null)
+        {
+            queryText = QueryStringBuilder.Append(queryText, extraParameters);
+        }
+
+        return baseUri.GetLeftPart(UriPartial.Authority) + finalPath + (queryText.Length > 0 ? "?" + queryText : string.Empty);
+    }
+
     private static string MergeQuery(params string?[] parts) =>
         string.Join('&', parts
             .Where(p => !string.IsNullOrEmpty(p))

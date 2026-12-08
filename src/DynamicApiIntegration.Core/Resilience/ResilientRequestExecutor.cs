@@ -9,9 +9,10 @@ namespace DynamicApiIntegration.Core.Resilience;
 /// <param name="Number">The attempt number, starting at 1.</param>
 /// <param name="StatusCode">The status code, or null.</param>
 /// <param name="ErrorCategory">The failure category when no response was received, or null.</param>
+/// <param name="ExceptionType">The exception type name when no response was received, or null.</param>
 /// <param name="Duration">The attempt duration.</param>
 /// <param name="DelayBefore">The delay waited before this attempt.</param>
-public sealed record AttemptSummary(int Number, int? StatusCode, ErrorCategory? ErrorCategory, TimeSpan Duration, TimeSpan DelayBefore);
+public sealed record AttemptSummary(int Number, int? StatusCode, ErrorCategory? ErrorCategory, string? ExceptionType, TimeSpan Duration, TimeSpan DelayBefore);
 
 /// <summary>The result of an execution's attempts.</summary>
 public sealed class ResilientOutcome
@@ -116,7 +117,7 @@ public sealed class ResilientRequestExecutor
                 return Stop(attempts, null, Models.ErrorCategory.Throttled, "The endpoint's concurrency limit was reached; the request was not sent.");
             }
 
-            attempts.Add(new AttemptSummary(number, outcome.StatusCode, outcome.ErrorCategory, _time.GetElapsedTime(attemptStarted), delayBefore));
+            attempts.Add(new AttemptSummary(number, outcome.StatusCode, outcome.ErrorCategory, outcome.Exception?.GetType().Name, _time.GetElapsedTime(attemptStarted), delayBefore));
 
             SuccessEvaluation? evaluation = null;
             if (outcome.StatusCode is { } status)
