@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 using DynamicApiIntegration.Core.Templating;
 
@@ -63,7 +64,7 @@ public sealed partial class DefaultLogSanitizer : ILogSanitizer
     /// <summary>Appended to truncated content.</summary>
     public const string TruncationMarker = "…[TRUNCATED]";
 
-    private static readonly JsonSerializerOptions s_json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions s_json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
     private readonly LogSanitizerOptions _options;
 
     /// <summary>Creates the sanitizer.</summary>
