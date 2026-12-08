@@ -51,8 +51,8 @@
 
 ## 8. Outcome hooks (outcome-hooks)
 
-- [ ] 8.1 Implement `IApiOutcomeHandler` with default no-op methods, and `ApiOutcomeDispatcher` (key resolution order, multiple handlers ordered, a fresh DI scope, a timeout, exception isolation recorded in `OutcomeHookErrorsJson`); verify a test for each scenario in `specs/outcome-hooks`
-- [ ] 8.2 Verify that hooks are skipped in Off mode and in Shadow mode unless the shadow-hook flag is set
+- [x] 8.1 Implement `IApiOutcomeHandler` with default no-op methods, and `ApiOutcomeDispatcher` (key resolution order, multiple handlers ordered, a fresh DI scope, a timeout, exception isolation recorded in `OutcomeHookErrorsJson`); verify a test for each scenario in `specs/outcome-hooks`
+- [x] 8.2 Verify that hooks are skipped in Off mode and in Shadow mode unless the shadow-hook flag is set
 
 ## 9. Event triggers (event-triggers)
 

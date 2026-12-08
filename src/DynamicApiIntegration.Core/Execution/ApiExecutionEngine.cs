@@ -5,6 +5,7 @@ using DynamicApiIntegration.Core.Abstractions;
 using DynamicApiIntegration.Core.Abstractions.Stores;
 using DynamicApiIntegration.Core.Auth;
 using DynamicApiIntegration.Core.Exceptions;
+using DynamicApiIntegration.Core.Hooks;
 using DynamicApiIntegration.Core.Logging;
 using DynamicApiIntegration.Core.Models;
 using DynamicApiIntegration.Core.Resilience;
@@ -60,6 +61,9 @@ public sealed class ApiExecutionEngineDependencies
 
     /// <summary>Execution options.</summary>
     public required ExecutionOptions Options { get; init; }
+
+    /// <summary>Runs outcome handlers, if any are used.</summary>
+    public IApiOutcomeDispatcher? OutcomeDispatcher { get; init; }
 
     /// <summary>The ambient tenant, if any.</summary>
     public ITenantContextAccessor? TenantAccessor { get; init; }
@@ -125,17 +129,18 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
         }
         catch (DynamicApiException ex)
         {
-            state.Fail(ex.Category, ex.Message);
+            state.Fail(ex.Category, ex.Message, ex);
         }
         catch (Exception ex)
         {
             EngineLog.UnhandledException(_logger, ex, state.CorrelationId);
-            state.Fail(ErrorCategory.UnhandledException, ex.GetType().Name + ": " + ex.Message);
+            state.Fail(ErrorCategory.UnhandledException, ex.GetType().Name + ": " + ex.Message, ex);
         }
 
         state.ErrorMessage = _d.Sanitizer.SanitizeText(state.ErrorMessage, state.Secrets, state.SensitiveQueryNames);
         if (state.Mode != ExecutionMode.Off)
         {
+            await DispatchHooksAsync(state, cancellationToken).ConfigureAwait(false);
             await WriteLogAsync(state).ConfigureAwait(false);
         }
 
@@ -212,7 +217,7 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
         state.IsSuccess = outcome.IsSuccess;
         if (!outcome.IsSuccess)
         {
-            state.Fail(outcome.ErrorCategory ?? ErrorCategory.HttpError, outcome.ErrorMessage);
+            state.Fail(outcome.ErrorCategory ?? ErrorCategory.HttpError, outcome.ErrorMessage, outcome.LastAttempt?.Exception);
         }
     }
 
@@ -243,6 +248,7 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
             RequestedTokens = requested,
         };
         var tokens = await _d.TokenResolver.ResolveAsync(context, request.Tokens, request.SensitiveTokens, builtIn, cancellationToken).ConfigureAwait(false);
+        state.Tokens = tokens;
         foreach (var name in tokens.Names)
         {
             if (tokens.TryGet(name, out var token) && token.IsSensitive && token.Value is not null)
@@ -300,13 +306,91 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
         }
     }
 
+    private async Task DispatchHooksAsync(State state, CancellationToken cancellationToken)
+    {
+        if (_d.OutcomeDispatcher is null || state.Endpoint is not { } endpoint || state.Subscription is not { } subscription
+            || (state.Mode == ExecutionMode.Shadow && !subscription.ExecuteOutcomeHooksInShadowMode))
+        {
+            return;
+        }
+
+        var last = state.Outcome?.LastAttempt;
+        var tokens = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in state.Tokens?.Names ?? [])
+        {
+            if (state.Tokens!.TryGet(name, out var token))
+            {
+                tokens[name] = token.IsSensitive ? Redaction.Marker : token.Value;
+            }
+        }
+
+        ApiOutcomeContext context = state.ErrorCategory is { } category
+            ? new ApiFailureContext
+            {
+                Endpoint = endpoint,
+                Subscription = subscription,
+                CorrelationId = state.CorrelationId,
+                ErrorCategory = category,
+                ErrorMessage = state.ErrorMessage,
+                Exception = state.Exception,
+                AttemptCount = state.Outcome?.AttemptCount ?? 0,
+                IsTransient = IsTransient(category, last?.StatusCode),
+                TenantId = state.TenantId,
+                TriggerId = state.Request.TriggerId,
+                EventName = state.Request.TriggerEventName,
+                Mode = state.Mode,
+                StatusCode = last?.StatusCode,
+                ResponseHeaders = last?.ResponseHeaders ?? new Dictionary<string, IReadOnlyList<string>>(),
+                ResponseBody = last?.Body,
+                Tokens = tokens,
+                Duration = _time.GetElapsedTime(state.Started),
+                ExecutionLogId = state.PlannedLogId,
+            }
+            : new ApiSuccessContext
+            {
+                Endpoint = endpoint,
+                Subscription = subscription,
+                CorrelationId = state.CorrelationId,
+                TenantId = state.TenantId,
+                TriggerId = state.Request.TriggerId,
+                EventName = state.Request.TriggerEventName,
+                Mode = state.Mode,
+                StatusCode = last?.StatusCode,
+                ResponseHeaders = last?.ResponseHeaders ?? new Dictionary<string, IReadOnlyList<string>>(),
+                ResponseBody = last?.Body,
+                Tokens = tokens,
+                Duration = _time.GetElapsedTime(state.Started),
+                ExecutionLogId = state.PlannedLogId,
+            };
+
+        var errors = await _d.OutcomeDispatcher.DispatchAsync(context, cancellationToken).ConfigureAwait(false);
+        if (errors.Count > 0)
+        {
+            state.HookErrorsJson = JsonSerializer.Serialize(errors.Select(e => new
+            {
+                key = e.Key,
+                handler = e.Handler,
+                callback = e.Callback,
+                exception = e.ExceptionType,
+                message = _d.Sanitizer.SanitizeText(e.Message, state.Secrets, state.SensitiveQueryNames),
+            }));
+        }
+    }
+
+    private static bool IsTransient(ErrorCategory category, int? statusCode) => category switch
+    {
+        ErrorCategory.Timeout or ErrorCategory.CircuitOpen or ErrorCategory.Throttled => true,
+        ErrorCategory.HttpError => statusCode is null or 408 or 429 or >= 500,
+        _ => false,
+    };
+
     private async Task WriteLogAsync(State state)
     {
         var subscription = state.Subscription;
         var last = state.Outcome?.LastAttempt;
         var log = new ApiExecutionLog
         {
-            Id = Guid.NewGuid(),
+            Id = state.PlannedLogId,
             TenantId = state.TenantId,
             EndpointId = state.Endpoint?.Id,
             EndpointName = state.Endpoint?.Name ?? state.Request.EndpointName,
@@ -343,6 +427,7 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
             IsSuccess = state.IsSuccess,
             ErrorCategory = state.ErrorCategory,
             ErrorMessage = state.ErrorMessage,
+            OutcomeHookErrorsJson = state.HookErrorsJson,
             ConfigurationVersion = ConfigurationVersion(state),
             ExecutedAtUtc = state.ExecutedAt,
         };
@@ -449,11 +534,20 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
 
         public Guid? LogId { get; set; }
 
-        public void Fail(ErrorCategory category, string? message)
+        public Guid PlannedLogId { get; } = Guid.NewGuid();
+
+        public TokenSet? Tokens { get; set; }
+
+        public Exception? Exception { get; private set; }
+
+        public string? HookErrorsJson { get; set; }
+
+        public void Fail(ErrorCategory category, string? message, Exception? exception = null)
         {
             IsSuccess = false;
             ErrorCategory = category;
             ErrorMessage = message;
+            Exception = exception;
         }
     }
 

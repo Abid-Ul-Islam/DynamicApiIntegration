@@ -8,6 +8,7 @@
     <PackageReference Include="WireMock.Net" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\DynamicApiIntegration.Core\DynamicApiIntegration.Core.csproj" />

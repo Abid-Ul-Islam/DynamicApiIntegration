@@ -47,6 +47,7 @@ internal sealed class EngineHarness : IDisposable
             Sanitizer = new DefaultLogSanitizer(),
             Options = Options,
             TenantAccessor = TenantAccessor,
+            OutcomeDispatcher = Dispatcher,
             Logger = Logger,
         });
     }
@@ -64,6 +65,8 @@ internal sealed class EngineHarness : IDisposable
     public List<Abstractions.ITokenResolver> TokenResolvers { get; } = [];
 
     public ITenantContextAccessor? TenantAccessor { get; set; }
+
+    public global::DynamicApiIntegration.Core.Hooks.IApiOutcomeDispatcher? Dispatcher { get; set; }
 
     public FakeSecretResolver Secrets { get; } = new(new Dictionary<string, string> { ["kv://token"] = "tok-123", ["kv://key"] = "key&456" });
 
