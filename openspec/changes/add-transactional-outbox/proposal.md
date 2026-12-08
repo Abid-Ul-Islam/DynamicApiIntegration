@@ -4,6 +4,8 @@
 
 `add-dynamic-api-integration-library` dispatches events in-process. If the application crashes, restarts or is redeployed after the business transaction commits but before the third-party call finishes, the call is lost and nothing retries it. That is gap G-R1, the most serious reliability gap in the source plan. A failed call also cannot be retried hours later or replayed by an operator, and events about the same entity can reach the partner out of order.
 
+**This change is required before 1.0.** Version `1.0.0` of the packages is not published until this change is implemented and archived (see `add-dynamic-api-integration-library` design D19). Until then, releases are `0.x` previews with a documented at-most-once delivery warning.
+
 ## What Changes
 
 - Applications can **enqueue** an event into an outbox **as part of their own database transaction**, so the event is saved if and only if the business change is.

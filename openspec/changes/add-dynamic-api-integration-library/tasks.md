@@ -79,6 +79,7 @@
 - [ ] 13.1 Run an end-to-end test with the EF stores, WireMock and a published `Order.Created` event through Live, Shadow and Off, for two tenants plus a shared trigger; verify the expected HTTP calls, log records and hook calls, and that no request uses the other tenant's endpoint or credentials
 - [ ] 13.2 Configure public NuGet.org packaging (MIT `PackageLicenseExpression`, SourceLink, `.snupkg` symbols, package README and icon, XML docs, deterministic builds); verify that `dotnet pack` produces both packages, that `Core.nupkg` has no EF dependency, and that the package validates with `dotnet nuget verify` or NuGet Package Explorer
 - [ ] 13.3 Add a `LICENSE` (MIT) file and a release workflow that publishes to NuGet.org from a version tag using an API key stored as a CI secret; verify with a dry run that packs without pushing
+- [ ] 13.4 Enforce the 1.0 release gate (D19): the release workflow refuses to publish a version `>= 1.0.0` while `openspec/changes/add-transactional-outbox` exists outside `archive/`, and the README and release notes carry the at-most-once warning; verify that a dry run tagged `v1.0.0` fails with a message about the gate and that a dry run tagged `v0.1.0-preview.1` passes
 
 ## Workflow follow-up
 

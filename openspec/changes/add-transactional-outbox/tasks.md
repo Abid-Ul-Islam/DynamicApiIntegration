@@ -37,4 +37,6 @@ Prerequisite: `add-dynamic-api-integration-library` is implemented.
 
 ## Workflow follow-up
 
+- Archiving this change lifts the 1.0 release gate (D19 in `add-dynamic-api-integration-library`). After archive, remove the at-most-once warning from the README and release notes.
+
 - Archive this change after `add-dynamic-api-integration-library` has been archived.

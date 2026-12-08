@@ -117,6 +117,8 @@ Not applicable (greenfield). Releases start at `0.x` pre-release NuGet versions 
 - Resilience pipeline, circuit breaker, concurrency limiter and configuration cache keys gain a tenant prefix: `tenant|endpointId|subscriptionId|configVersion`.
 - A not-found by id in another tenant returns the same error as a truly missing id, so ids can't be probed.
 
+**D19 – Release gate: 1.0 requires the outbox.** Version `1.0.0` of both packages SHALL NOT be published until `add-transactional-outbox` is implemented and archived. Until then, releases are `0.x` pre-release versions, and their README and NuGet release notes state that delivery is at-most-once: a crash or restart during dispatch can lose a call. *Why:* without the outbox, a public 1.0 would invite production use for payment-like calls that can be silently lost (gap G-R1).
+
 ## Open Questions
 
 None.
