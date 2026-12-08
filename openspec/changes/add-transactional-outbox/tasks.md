@@ -1,0 +1,38 @@
+# Tasks
+
+Prerequisite: `add-dynamic-api-integration-library` is implemented.
+
+## 1. Models and contracts
+
+- [ ] 1.1 Add the `OutboxMessage` and `OutboxDelivery` models, the status enums, `IApiEventOutbox`, `IOutboxStore` (enqueue, claim, expand, complete, schedule, dead-letter, requeue, purge) and `IOutboxDeliveryPublisher`; verify that they compile and that unit tests cover the default option values
+- [ ] 1.2 Implement an in-memory `IOutboxStore` and a reusable store contract test suite (claiming, lease expiry, partition eligibility); verify that the suite passes against the in-memory store
+
+## 2. Enqueue
+
+- [ ] 2.1 Implement `ApiEventOutbox.EnqueueAsync` (validation, partition key, idempotency key, trace context and cascade depth capture, no network I/O); verify the oversized-payload and empty-name tests
+
+## 3. Delivery worker
+
+- [ ] 3.1 Implement fan-out expansion (evaluate triggers once and write the delivery rows); verify the no-matching-triggers and partial-failure scenarios
+- [ ] 3.2 Implement `OutboxDeliveryWorker` (polling with idle backoff, claiming, parallelism, graceful shutdown) and the default in-process publisher; verify with a test that stops the worker mid-delivery and checks that the lease expires and the delivery is reclaimed
+- [ ] 3.3 Implement outcome classification, the durable retry schedule, dead-lettering and deterministic idempotency keys; verify the 503-then-recover, 400-dead-lettered-immediately and same-key-after-restart tests with WireMock and a fake `TimeProvider`
+- [ ] 3.4 Implement partition ordering with the `Block` and `Skip` policies; verify the update-waits-for-create, block and skip tests
+- [ ] 3.5 Resolve the execution mode at delivery time; verify that an endpoint switched to `Off` completes the delivery as skipped with no HTTP call
+
+## 4. Operations
+
+- [ ] 4.1 Implement the requeue API (by id and by filter) and the cleanup job; verify that requeue resets the attempt count, keeps the idempotency key, and that cleanup deletes only completed messages past retention
+- [ ] 4.2 Add the outbox metrics and the span linked to the enqueue trace; verify with `MeterListener` and `ActivityListener` tests
+
+## 5. EF Core store
+
+- [ ] 5.1 Add the `OutboxMessages` and `OutboxDeliveries` entity configurations (identity `Sequence`, indexes on `(Status, NextAttemptAt)` and `(PartitionKey, Sequence)`), included in `ApplyDynamicApiIntegrationConfigurations`; verify that a generated migration contains the tables and indexes
+- [ ] 5.2 Implement `EfOutboxStore` (enqueue without `SaveChanges`, and an atomic conditional-update claim); verify the store contract suite against SQLite and SQL Server (Testcontainers), including the transaction-rollback test and a two-worker no-double-claim test
+
+## 6. Integration and docs
+
+- [ ] 6.1 Add `AddDynamicApiOutbox()` registration and a README section (when to use the outbox instead of `PublishAsync`, at-least-once semantics, partition ordering, alerting on dead letters and blocked partitions); verify with an end-to-end test that enqueues inside an EF transaction, restarts the host, and checks that the partner received exactly one request per trigger with stable idempotency keys
+
+## Workflow follow-up
+
+- Archive this change after `add-dynamic-api-integration-library` has been archived.
