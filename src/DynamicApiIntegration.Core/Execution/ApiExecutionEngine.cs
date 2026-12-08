@@ -230,7 +230,10 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
         templates.AddRange(endpointHeaders.Concat(subscriptionHeaders).Concat(request.ExtraHeaders).Select(h => h.Value));
 
         var requested = templates.SelectMany(_d.Templates.GetReferencedTokens).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var builtIn = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["CorrelationId"] = state.CorrelationId };
+        var builtIn = new Dictionary<string, object?>(request.MappedTokens ?? new Dictionary<string, object?>(), StringComparer.OrdinalIgnoreCase)
+        {
+            ["CorrelationId"] = state.CorrelationId,
+        };
         if (state.TenantId is not null)
         {
             builtIn["TenantId"] = state.TenantId;

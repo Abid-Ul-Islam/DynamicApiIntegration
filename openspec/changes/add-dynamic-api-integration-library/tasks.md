@@ -56,8 +56,8 @@
 
 ## 9. Event triggers (event-triggers)
 
-- [ ] 9.1 Implement `JsonPathTriggerConditionEvaluator` (the JSON condition tree, all operators, depth and node limits); verify operator tests and malformed or oversized condition tests
-- [ ] 9.2 Implement `ApiEventDispatcher` (case-insensitive matching, ordering, bounded parallelism, token mapping, per-trigger isolation, inactive-subscription skip, cascade depth, payload size limit, `TriggerDispatchResult`); verify tests for each scenario in `specs/event-triggers`
+- [x] 9.1 Implement `JsonPathTriggerConditionEvaluator` (the JSON condition tree, all operators, depth and node limits); verify operator tests and malformed or oversized condition tests
+- [x] 9.2 Implement `ApiEventDispatcher` (case-insensitive matching, ordering, bounded parallelism, token mapping, per-trigger isolation, inactive-subscription skip, cascade depth, payload size limit, `TriggerDispatchResult`); verify tests for each scenario in `specs/event-triggers`
 
 ## 10. Observability (observability)
 

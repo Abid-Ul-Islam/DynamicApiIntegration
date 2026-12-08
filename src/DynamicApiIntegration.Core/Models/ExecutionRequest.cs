@@ -42,6 +42,12 @@ public sealed class ExecutionRequest
     /// <summary>The event that started this execution, when dispatched from an event.</summary>
     public string? TriggerEventName { get; init; }
 
+    /// <summary>
+    /// Tokens mapped from an event payload. They rank above dynamic resolvers and below <see cref="Tokens"/>; the
+    /// built-in <c>TenantId</c> and <c>CorrelationId</c> cannot be overridden by them.
+    /// </summary>
+    public IReadOnlyDictionary<string, object?>? MappedTokens { get; init; }
+
     /// <summary>Creates a request that executes a subscription by endpoint and subscription name.</summary>
     /// <param name="endpointName">The endpoint name.</param>
     /// <param name="subscriptionName">The subscription name.</param>

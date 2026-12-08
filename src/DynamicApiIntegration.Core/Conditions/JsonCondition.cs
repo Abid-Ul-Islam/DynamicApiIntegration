@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using DynamicApiIntegration.Core.Exceptions;
 using DynamicApiIntegration.Core.Models;
@@ -198,29 +197,7 @@ public sealed class JsonCondition
             };
         }
 
-        private bool TryWalk(JsonElement document, out JsonElement target)
-        {
-            target = document;
-            foreach (var segment in path)
-            {
-                if (target.ValueKind == JsonValueKind.Object && target.TryGetProperty(segment, out var next))
-                {
-                    target = next;
-                }
-                else if (target.ValueKind == JsonValueKind.Array
-                    && int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
-                    && index < target.GetArrayLength())
-                {
-                    target = target[index];
-                }
-                else
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
+        private bool TryWalk(JsonElement document, out JsonElement target) => JsonPayloadPath.TryResolve(document, path, out target);
 
         private static bool ValuesEqual(JsonElement a, JsonElement b)
         {
