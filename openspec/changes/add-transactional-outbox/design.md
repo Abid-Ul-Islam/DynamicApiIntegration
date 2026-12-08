@@ -28,6 +28,8 @@ This change builds on `add-dynamic-api-integration-library`, specifically `IApiE
 
 **D7 – The delivery seam** is `IOutboxDeliveryPublisher.DeliverAsync(OutboxDelivery, ct)`. The default calls `IApiExecutionEngine` in-process. A broker transport would replace it with a publisher that sends to a queue, with a consumer on the other side calling the engine.
 
+**D7b – Outbox schema is opt-in.** `ApplyDynamicApiIntegrationConfigurations(...)` does **not** map the outbox entities. Consumers who want the outbox also call `modelBuilder.ApplyDynamicApiOutboxConfigurations(schema, tablePrefix)` with the same schema and prefix. The standalone `DynamicApiDbContext` gets an `IncludeOutbox` option (default `false`). `AddDynamicApiOutbox()` with the EF store checks at startup that the outbox entities are in the model, and fails with a message naming the missing call. *Alternative:* always mapping the tables. Rejected because users who never use the outbox would get unused tables and migration noise.
+
 **D8 – The worker** is a `BackgroundService`. It polls on a configurable interval (default 1 s, backing off to 10 s when idle), with a batch size (default 50) and a parallelism setting (default 4, using the endpoint concurrency limit from `retry-resilience`). The worker stops gracefully: it finishes in-flight deliveries, or lets their leases expire.
 
 ## Risks / Trade-offs
@@ -39,4 +41,4 @@ This change builds on `add-dynamic-api-integration-library`, specifically `IApiE
 
 ## Migration Plan
 
-This change is additive. Consumers add the EF migration for the two new tables and opt in by calling `AddDynamicApiOutbox()`. Existing `PublishAsync` callers are unaffected.
+This change is additive. Consumers opt in by calling `ApplyDynamicApiOutboxConfigurations(...)` (or setting `IncludeOutbox` on the standalone context), adding the EF migration for the two new tables, and calling `AddDynamicApiOutbox()`. Users who don't opt in see no schema change. Existing `PublishAsync` callers are unaffected.

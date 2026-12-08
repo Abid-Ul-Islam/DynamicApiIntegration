@@ -27,6 +27,6 @@ None. This change builds on `event-triggers` and `api-execution` from `add-dynam
 ## Impact
 
 - **Core:** new `IApiEventOutbox`, `IOutboxStore`, `IOutboxDeliveryPublisher`, a hosted worker (`OutboxDeliveryWorker`), options, and new models (`OutboxMessage`, `OutboxDelivery`).
-- **EF package:** new `OutboxMessages` and `OutboxDeliveries` tables and indexes, and an EF outbox store that writes through the consumer's `DbContext`, so it joins the consumer's transaction.
+- **EF package:** new `OutboxMessages` and `OutboxDeliveries` tables and indexes, registered by a separate opt-in call (`ApplyDynamicApiOutboxConfigurations`), so EF users who never use the outbox get no outbox tables in their migrations, and an EF outbox store that writes through the consumer's `DbContext`, so it joins the consumer's transaction.
 - **Dependencies:** `Microsoft.Extensions.Hosting.Abstractions`, for the hosted worker.
 - **Consumers:** use `IApiEventOutbox.EnqueueAsync` in place of `IApiEventDispatcher.PublishAsync` wherever delivery must survive crashes. Direct `PublishAsync` stays available for fire-and-forget calls.

@@ -124,6 +124,17 @@ An enqueued message SHALL record the tenant id resolved at enqueue time. Fan-out
 - **WHEN** Acme and Globex both enqueue messages with partition key `order-1`, and Acme's delivery is blocked
 - **THEN** Globex's message is still delivered
 
+### Requirement: Outbox storage schema is opt-in
+Persistent outbox storage SHALL be added to a consumer's schema only when the consumer opts in. Consumers who do not use the outbox SHALL get no outbox tables. Turning the outbox on without its storage SHALL fail at startup with a message that names the missing step.
+
+#### Scenario: Library used without outbox
+- **WHEN** an EF Core consumer applies the library's configuration and does not opt in to the outbox
+- **THEN** the generated migration contains no outbox tables
+
+#### Scenario: Outbox enabled without schema
+- **WHEN** the consumer enables the outbox with the EF store but has not opted in to the outbox schema
+- **THEN** application startup fails with an error naming the missing opt-in call
+
 ### Requirement: Outbox telemetry
 The library SHALL emit metrics for pending message count, delivery lag (enqueue to completion), attempts, dead-letter count and blocked partition count, and SHALL link the delivery span to the trace that enqueued the message.
 
