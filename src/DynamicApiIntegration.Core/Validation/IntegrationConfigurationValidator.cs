@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DynamicApiIntegration.Core.Models;
+using DynamicApiIntegration.Core.Templating;
 using DynamicApiIntegration.Core.Tenancy;
 
 namespace DynamicApiIntegration.Core.Validation;
@@ -176,6 +177,9 @@ public sealed class IntegrationConfigurationValidator
             issues.Error(nameof(ApiSubscription.BackoffStrategy), $"Unknown backoff strategy '{subscription.BackoffStrategy}'.");
         }
 
+        Template(issues, nameof(ApiSubscription.RelativePath), subscription.RelativePath);
+        Template(issues, nameof(ApiSubscription.QueryTemplate), subscription.QueryTemplate);
+        Template(issues, nameof(ApiSubscription.PayloadTemplate), subscription.PayloadTemplate);
         StatusCodes(issues, nameof(ApiSubscription.RetryOnStatusCodes), subscription.RetryOnStatusCodes);
         StatusCodes(issues, nameof(ApiSubscription.SuccessStatusCodes), subscription.SuccessStatusCodes);
         Json(issues, nameof(ApiSubscription.SuccessConditionJson), subscription.SuccessConditionJson);
@@ -246,6 +250,14 @@ public sealed class IntegrationConfigurationValidator
         }
     }
 
+    private static void Template(Issues issues, string field, string? template)
+    {
+        if (!TemplateParser.TryParse(template, out _, out var error))
+        {
+            issues.Error(field, error!);
+        }
+    }
+
     private static void StatusCodes(Issues issues, string field, string? value)
     {
         if (value is not null && !StatusCodeList.TryParse(value, out _, out var invalid))
@@ -299,6 +311,11 @@ public sealed class IntegrationConfigurationValidator
             if (HeaderEntryParser.ContainsControlCharacter(header.Value))
             {
                 issues.Error(field, $"Header {i} ('{header.Name}'): value must not contain control characters.");
+            }
+
+            if (!TemplateParser.TryParse(header.Value, out _, out var templateError))
+            {
+                issues.Error(field, $"Header {i} ('{header.Name}'): {templateError}");
             }
 
             if (!Enum.IsDefined(header.Behavior))

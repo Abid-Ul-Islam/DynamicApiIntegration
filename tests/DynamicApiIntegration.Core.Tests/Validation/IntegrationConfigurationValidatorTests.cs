@@ -193,6 +193,21 @@ public class IntegrationConfigurationValidatorTests
     }
 
     [Fact]
+    public void Malformed_placeholders_in_templates_are_rejected()
+    {
+        var subscription = ValidSubscription(ValidEndpoint());
+        subscription.RelativePath = "/orders/{{Order Id}}";
+        subscription.QueryTemplate = "since={{Since";
+        subscription.PayloadTemplate = """{"a":{{}}}""";
+        subscription.ExtraHeadersJson = """[{"Name":"X-A","Value":"{{1x}}"}]""";
+
+        var fields = _validator.Validate(subscription).Errors.Select(i => i.Field).ToList();
+        Assert.Equal(
+            [nameof(ApiSubscription.RelativePath), nameof(ApiSubscription.QueryTemplate), nameof(ApiSubscription.PayloadTemplate), nameof(ApiSubscription.ExtraHeadersJson)],
+            fields);
+    }
+
+    [Fact]
     public void Throw_if_invalid_raises_configuration_exception_with_issues()
     {
         var endpoint = ValidEndpoint();

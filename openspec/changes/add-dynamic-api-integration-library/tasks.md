@@ -18,9 +18,9 @@
 
 ## 3. Templating (token-templating)
 
-- [ ] 3.1 Implement the single-pass tokenizer and parser (names, dotted paths, indexers, format specifiers); verify the parser's unit tests, including a value containing `{{...}}` rendering literally
-- [ ] 3.2 Implement context escapers (path segment, query, JSON string, JSON value, header); verify the path traversal, `@` authority and JSON quote scenarios, plus property and fuzz tests that rendered JSON always parses
-- [ ] 3.3 Implement `ITokenResolver`, `CompositeTokenResolver` and `DictionaryTokenResolver` with the precedence rules, `MissingTokenBehavior`, null handling, format errors, size and depth limits, and sensitive-token marking; verify tests for every scenario in `specs/token-templating`
+- [x] 3.1 Implement the single-pass tokenizer and parser (names, dotted paths, indexers, format specifiers); verify the parser's unit tests, including a value containing `{{...}}` rendering literally
+- [x] 3.2 Implement context escapers (path segment, query, JSON string, JSON value, header); verify the path traversal, `@` authority and JSON quote scenarios, plus property and fuzz tests that rendered JSON always parses
+- [x] 3.3 Implement `ITokenResolver`, `CompositeTokenResolver` and `DictionaryTokenResolver` with the precedence rules, `MissingTokenBehavior`, null handling, format errors, size and depth limits, and sensitive-token marking; verify tests for every scenario in `specs/token-templating`
 
 ## 4. Headers and authentication (request-headers, request-authentication)
 
