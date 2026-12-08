@@ -30,9 +30,9 @@
 
 ## 5. Outbound safety and the HTTP pipeline (outbound-request-safety, api-execution)
 
-- [ ] 5.1 Implement `UriAndQueryBuilder` (slash normalization, query merge, the API key query parameter, the final host-equals-endpoint-host check); verify the URL composition and host-change scenarios
-- [ ] 5.2 Configure a named `HttpClient` per endpoint, with `AllowAutoRedirect=false`, a `ConnectCallback` IP blocklist with an allow-range option, HTTPS enforcement and an optional host allow-list; verify with tests using a loopback test server that blocked ranges are refused and allowed ranges succeed, and that a 302 to another host is not followed
-- [ ] 5.3 Implement request building per attempt, body rules, the bounded response reader with a truncation flag, and the success criteria (status codes and the JSON success condition); verify the scenarios in `specs/api-execution` against WireMock.Net, including a streamed oversized response
+- [x] 5.1 Implement `UriAndQueryBuilder` (slash normalization, query merge, the API key query parameter, the final host-equals-endpoint-host check); verify the URL composition and host-change scenarios
+- [x] 5.2 Configure a named `HttpClient` per endpoint, with `AllowAutoRedirect=false`, a `ConnectCallback` IP blocklist with an allow-range option, HTTPS enforcement and an optional host allow-list; verify with tests using a loopback test server that blocked ranges are refused and allowed ranges succeed, and that a 302 to another host is not followed
+- [x] 5.3 Implement request building per attempt, body rules, the bounded response reader with a truncation flag, and the success criteria (status codes and the JSON success condition); verify the scenarios in `specs/api-execution` against WireMock.Net, including a streamed oversized response
 
 ## 6. Resilience (retry-resilience)
 
