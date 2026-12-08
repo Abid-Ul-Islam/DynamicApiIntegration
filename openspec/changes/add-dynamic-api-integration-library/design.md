@@ -31,7 +31,7 @@ This is a greenfield project. The only input is `dynamic_third_party_api_integra
 
 **D6 – The configuration version marker** is the maximum of `UpdatedAtUtc` (or `RowVersion`) across the endpoint, auth record and subscription. It is stored on each log record, so a log can be tied to the configuration that produced it.
 
-**D7 – Configuration cache:** `IMemoryCache` with a 30 s TTL by default, plus an `IDynamicApiConfigurationCache.Invalidate(...)` API. Secrets are cached separately by the resolver implementation, never inside the configuration cache.
+**D7 – Configuration cache:** a small purpose-built cache (`DynamicApiConfigurationCache`, driven by `TimeProvider` so TTL is testable) with a 30 s TTL by default, applied as caching decorators over the store interfaces, plus `IDynamicApiConfigurationCache.InvalidateAll()` / `InvalidateTenant(...)`. Keys include the full tenant scope. "Not found" results are not cached (so probing unknown names cannot grow it), a size cap bounds it, and a load that races an invalidation is discarded. *Alternative:* `IMemoryCache`. Rejected because it has no prefix invalidation and its clock is not `TimeProvider`. Secrets are cached separately by the resolver implementation, never inside the configuration cache.
 
 **D8 – Credentials:** plain-text literals are refused unless `AllowPlainTextCredentials = true` (see `request-authentication`). The EF package does not encrypt columns itself. Consumers either store references for `ISecretResolver`, or use a Data Protection based resolver that the library ships as `DataProtectionSecretResolver`, where the column holds ciphertext.
 
@@ -111,7 +111,7 @@ Not applicable (greenfield). Releases start at `0.x` pre-release NuGet versions 
 
 **D18 – Tenant isolation is built in, optional and explicit.**
 - `TenantId` is a nullable `string` (at most 64 characters, ordinal comparison) on `ApiEndpoint`, `ApiSubscription`, `ApiTrigger`, `ApiExecutionLog` and (in the outbox change) `OutboxMessage`. The subscription's tenant is denormalized from its endpoint for indexing, and validation keeps the two equal. `EndpointAuth` inherits its tenant from the endpoint.
-- Every store method takes a `TenantScope` (tenant id plus an include-shared flag) as an explicit parameter. *Alternative:* EF global query filters. Rejected because they are EF-only, easy to bypass with `IgnoreQueryFilters`, and invisible to non-EF stores. An explicit parameter makes every custom store implementation think about tenancy.
+- Every configuration store method takes a `TenantScope` (tenant id plus an include-shared flag) as an explicit parameter. `IExecutionLogStore.WriteAsync` takes none: the record's own `TenantId` is the scope, so the two can never disagree. *Alternative:* EF global query filters. Rejected because they are EF-only, easy to bypass with `IgnoreQueryFilters`, and invisible to non-EF stores. An explicit parameter makes every custom store implementation think about tenancy.
 - Tenant resolution: an explicit `TenantId` on the request or publish options, otherwise `ITenantContextAccessor` if one is registered, otherwise null.
 - Uniqueness when the tenant is null: SQL Server unique indexes already treat NULLs as equal. PostgreSQL needs `NULLS NOT DISTINCT` (PG 15+) and SQLite needs a filtered unique index on `Name WHERE TenantId IS NULL`, so the EF configuration applies a provider-specific index where needed.
 - Resilience pipeline, circuit breaker, concurrency limiter and configuration cache keys gain a tenant prefix: `tenant|endpointId|subscriptionId|configVersion`.

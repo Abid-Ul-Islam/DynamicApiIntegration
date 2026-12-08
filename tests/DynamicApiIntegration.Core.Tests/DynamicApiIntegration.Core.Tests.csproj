@@ -4,9 +4,11 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\DynamicApiIntegration.Core\DynamicApiIntegration.Core.csproj" />
+    <ProjectReference Include="..\DynamicApiIntegration.Testing\DynamicApiIntegration.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

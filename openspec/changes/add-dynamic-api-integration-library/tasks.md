@@ -9,12 +9,12 @@
 
 ## 2. Domain model, validation and store contracts (integration-configuration)
 
-- [ ] 2.1 Implement the models `ApiEndpoint`, `EndpointAuth`, `ApiSubscription`, `ApiTrigger`, `ApiExecutionLog` and `HeaderEntry`, the enums (`ExecutionMode`, `AuthType`, `HttpMethodType`, `BackoffStrategy`, `MissingTokenBehavior`, `ErrorCategory`, `HeaderMergeBehavior`), `ExecutionRequest` and `ExecutionResult`, and the exception types; verify that they compile and that unit tests cover defaults (mode `Live`, POST retry count 0, content type JSON)
-- [ ] 2.2 Implement the store interfaces (`IEndpointStore`, `IEndpointAuthStore`, `ISubscriptionStore`, `ITriggerStore`, `IExecutionLogStore`) plus in-memory test implementations; verify with a contract test suite that later also runs against EF
-- [ ] 2.3 Implement `IntegrationConfigurationValidator` (JSON fields, URLs, status code lists, retry values, header control characters, GET/DELETE body rule, POST retry without idempotency); verify that tests cover each scenario in `specs/integration-configuration` and `specs/api-execution`
-- [ ] 2.4 Implement the configuration cache with TTL and `Invalidate`, with tenant-prefixed keys; verify the kill-switch-within-TTL and explicit-invalidation scenarios with a fake `TimeProvider`
-- [ ] 2.5 Add `TenantId` to the models, `TenantScope` to every store method, `ITenantContextAccessor`, tenant id format validation, and the cross-tenant reference rules in the validator; verify with tests for the single-tenant-unchanged, invalid-id, ambient-tenant and cross-tenant-reference scenarios in `specs/tenant-isolation`
-- [ ] 2.6 Implement tenant-scoped lookups in the in-memory stores, with shared configuration opt-in and tenant records preferred over shared ones on name collision; verify the event-does-not-cross-tenants, by-name, by-id-probing and tenant-override scenarios through the store contract suite
+- [x] 2.1 Implement the models `ApiEndpoint`, `EndpointAuth`, `ApiSubscription`, `ApiTrigger`, `ApiExecutionLog` and `HeaderEntry`, the enums (`ExecutionMode`, `AuthType`, `HttpMethodType`, `BackoffStrategy`, `MissingTokenBehavior`, `ErrorCategory`, `HeaderMergeBehavior`), `ExecutionRequest` and `ExecutionResult`, and the exception types; verify that they compile and that unit tests cover defaults (mode `Live`, POST retry count 0, content type JSON)
+- [x] 2.2 Implement the store interfaces (`IEndpointStore`, `IEndpointAuthStore`, `ISubscriptionStore`, `ITriggerStore`, `IExecutionLogStore`) plus in-memory test implementations; verify with a contract test suite that later also runs against EF
+- [x] 2.3 Implement `IntegrationConfigurationValidator` (JSON fields, URLs, status code lists, retry values, header control characters, GET/DELETE body rule, POST retry without idempotency); verify that tests cover each scenario in `specs/integration-configuration` and `specs/api-execution`
+- [x] 2.4 Implement the configuration cache with TTL and `Invalidate`, with tenant-prefixed keys; verify the kill-switch-within-TTL and explicit-invalidation scenarios with a fake `TimeProvider`
+- [x] 2.5 Add `TenantId` to the models, `TenantScope` to every store method, `ITenantContextAccessor`, tenant id format validation, and the cross-tenant reference rules in the validator; verify with tests for the single-tenant-unchanged, invalid-id, ambient-tenant and cross-tenant-reference scenarios in `specs/tenant-isolation`
+- [x] 2.6 Implement tenant-scoped lookups in the in-memory stores, with shared configuration opt-in and tenant records preferred over shared ones on name collision; verify the event-does-not-cross-tenants, by-name, by-id-probing and tenant-override scenarios through the store contract suite
 
 ## 3. Templating (token-templating)
 
@@ -45,7 +45,7 @@
 ## 7. Execution modes, engine and logging (execution-modes, api-execution, execution-logging)
 
 - [ ] 7.1 Implement `ExecutionModeResolver` with precedence and the `MaxAllowedExecutionMode` cap; verify a table-driven test of every precedence and cap combination
-- [ ] 7.2 Implement `ApiExecutionEngine`, branching for Live, Shadow and Off, error categorization, and results returned rather than thrown; verify that Shadow makes no HTTP calls (WireMock receives zero requests) and that Off writes no log and runs no hook
+- [ ] 7.2 Implement `ApiExecutionEngine`, branching for Live, Shadow and Off, error categorization, and results returned rather than thrown; verify that Shadow makes no HTTP calls (WireMock receives zero requests) and that Off writes no log and runs no hook; also verify the execution-time scenarios from `specs/integration-configuration` (missing auth as `None` and as an error, invalid stored data, inactive endpoint, unknown subscription, cancellation during lookup sends nothing) and the tenant-isolation execution scenarios (invalid tenant id rejected before lookup, probing by id returns the same message as a missing id)
 - [ ] 7.3 Implement `DefaultLogSanitizer` (header, query and nested JSON/form key redaction, sensitive tokens, raw-body policy, truncation, error message sanitization); verify a test for each scenario in `specs/execution-logging`
 - [ ] 7.4 Implement log record assembly (one record per execution, attempt summary, configuration version marker, tenant id, `{{TenantId}}` token, tenant passed to secret and token resolvers), with log-store failures isolated; verify that a throwing log store still returns the normal result
 

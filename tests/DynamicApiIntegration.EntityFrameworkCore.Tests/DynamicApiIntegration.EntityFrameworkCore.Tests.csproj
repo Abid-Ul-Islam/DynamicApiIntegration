@@ -7,6 +7,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\DynamicApiIntegration.EntityFrameworkCore\DynamicApiIntegration.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\DynamicApiIntegration.Testing\DynamicApiIntegration.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
