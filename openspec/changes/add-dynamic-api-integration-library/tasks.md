@@ -24,9 +24,9 @@
 
 ## 4. Headers and authentication (request-headers, request-authentication)
 
-- [ ] 4.1 Implement `HeaderCollectionBuilder` (three-level merge, Append/Replace, content-header routing, CRLF rejection, auth headers taking precedence); verify tests for each scenario in `specs/request-headers`
-- [ ] 4.2 Implement the auth handlers (Bearer, Basic, ApiKeyHeader, ApiKeyQuery, None) and `IAuthHandlerFactory`; verify tests, including non-ASCII Basic credentials and query encoding
-- [ ] 4.3 Implement `ISecretResolver`, `DefaultSecretResolver`, `DataProtectionSecretResolver`, the plain-text credential policy and the startup warning; verify tests for resolver failure, rotation and the refusal of plain text without opt-in
+- [x] 4.1 Implement `HeaderCollectionBuilder` (three-level merge, Append/Replace, content-header routing, CRLF rejection, auth headers taking precedence); verify tests for each scenario in `specs/request-headers`
+- [x] 4.2 Implement the auth handlers (Bearer, Basic, ApiKeyHeader, ApiKeyQuery, None) and `IAuthHandlerFactory`; verify tests, including non-ASCII Basic credentials and query encoding
+- [x] 4.3 Implement `ISecretResolver`, `DefaultSecretResolver`, `DataProtectionSecretResolver`, the plain-text credential policy and the startup warning; verify tests for resolver failure, rotation and the refusal of plain text without opt-in
 
 ## 5. Outbound safety and the HTTP pipeline (outbound-request-safety, api-execution)
 
