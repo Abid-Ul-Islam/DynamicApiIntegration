@@ -1,0 +1,82 @@
+# Tasks
+
+## 1. Solution scaffolding
+
+- [ ] 1.1 Create `DynamicApiIntegration.sln` with the `src/` and `tests/` projects from the plan's §2 layout; verify with `dotnet build` that the solution builds
+- [ ] 1.2 Add `Directory.Build.props` (`TargetFrameworks` `net8.0;net10.0`, Nullable, TreatWarningsAsErrors, analyzers, XML docs, central package versions); verify that a deliberate nullable warning fails the build
+- [ ] 1.3 Add `.gitignore` and `.editorconfig`, and a CI workflow that runs build and test; verify that CI passes on an empty test run
+- [ ] 1.4 Verify that the Core project has no EF Core reference (`dotnet list package --include-transitive` shows no `Microsoft.EntityFrameworkCore`)
+
+## 2. Domain model, validation and store contracts (integration-configuration)
+
+- [ ] 2.1 Implement the models `ApiEndpoint`, `EndpointAuth`, `ApiSubscription`, `ApiTrigger`, `ApiExecutionLog` and `HeaderEntry`, the enums (`ExecutionMode`, `AuthType`, `HttpMethodType`, `BackoffStrategy`, `MissingTokenBehavior`, `ErrorCategory`, `HeaderMergeBehavior`), `ExecutionRequest` and `ExecutionResult`, and the exception types; verify that they compile and that unit tests cover defaults (mode `Live`, POST retry count 0, content type JSON)
+- [ ] 2.2 Implement the store interfaces (`IEndpointStore`, `IEndpointAuthStore`, `ISubscriptionStore`, `ITriggerStore`, `IExecutionLogStore`) plus in-memory test implementations; verify with a contract test suite that later also runs against EF
+- [ ] 2.3 Implement `IntegrationConfigurationValidator` (JSON fields, URLs, status code lists, retry values, header control characters, GET/DELETE body rule, POST retry without idempotency); verify that tests cover each scenario in `specs/integration-configuration` and `specs/api-execution`
+- [ ] 2.4 Implement the configuration cache with TTL and `Invalidate`; verify the kill-switch-within-TTL and explicit-invalidation scenarios with a fake `TimeProvider`
+
+## 3. Templating (token-templating)
+
+- [ ] 3.1 Implement the single-pass tokenizer and parser (names, dotted paths, indexers, format specifiers); verify the parser's unit tests, including a value containing `{{...}}` rendering literally
+- [ ] 3.2 Implement context escapers (path segment, query, JSON string, JSON value, header); verify the path traversal, `@` authority and JSON quote scenarios, plus property and fuzz tests that rendered JSON always parses
+- [ ] 3.3 Implement `ITokenResolver`, `CompositeTokenResolver` and `DictionaryTokenResolver` with the precedence rules, `MissingTokenBehavior`, null handling, format errors, size and depth limits, and sensitive-token marking; verify tests for every scenario in `specs/token-templating`
+
+## 4. Headers and authentication (request-headers, request-authentication)
+
+- [ ] 4.1 Implement `HeaderCollectionBuilder` (three-level merge, Append/Replace, content-header routing, CRLF rejection, auth headers taking precedence); verify tests for each scenario in `specs/request-headers`
+- [ ] 4.2 Implement the auth handlers (Bearer, Basic, ApiKeyHeader, ApiKeyQuery, None) and `IAuthHandlerFactory`; verify tests, including non-ASCII Basic credentials and query encoding
+- [ ] 4.3 Implement `ISecretResolver`, `DefaultSecretResolver`, `DataProtectionSecretResolver`, the plain-text credential policy and the startup warning; verify tests for resolver failure, rotation and the refusal of plain text without opt-in
+
+## 5. Outbound safety and the HTTP pipeline (outbound-request-safety, api-execution)
+
+- [ ] 5.1 Implement `UriAndQueryBuilder` (slash normalization, query merge, the API key query parameter, the final host-equals-endpoint-host check); verify the URL composition and host-change scenarios
+- [ ] 5.2 Configure a named `HttpClient` per endpoint, with `AllowAutoRedirect=false`, a `ConnectCallback` IP blocklist with an allow-range option, HTTPS enforcement and an optional host allow-list; verify with tests using a loopback test server that blocked ranges are refused and allowed ranges succeed, and that a 302 to another host is not followed
+- [ ] 5.3 Implement request building per attempt, body rules, the bounded response reader with a truncation flag, and the success criteria (status codes and the JSON success condition); verify the scenarios in `specs/api-execution` against WireMock.Net, including a streamed oversized response
+
+## 6. Resilience (retry-resilience)
+
+- [ ] 6.1 Implement `ResiliencePipelineFactory` (retry conditions, backoff strategies, jitter, `Retry-After` with cap, the overall budget) keyed by endpoint, subscription and configuration version; verify the exponential delay and Retry-After tests with a fake `TimeProvider`
+- [ ] 6.2 Implement the idempotency key (stable across attempts) and the POST/PATCH retry gating; verify with WireMock that all attempts carry the same key
+- [ ] 6.3 Implement the circuit breaker and concurrency limiter per endpoint (`CircuitOpen`, `Throttled`); verify the open, half-open and throttle scenarios
+- [ ] 6.4 Verify that caller cancellation during backoff throws `OperationCanceledException` and that no more attempts are made
+
+## 7. Execution modes, engine and logging (execution-modes, api-execution, execution-logging)
+
+- [ ] 7.1 Implement `ExecutionModeResolver` with precedence and the `MaxAllowedExecutionMode` cap; verify a table-driven test of every precedence and cap combination
+- [ ] 7.2 Implement `ApiExecutionEngine`, branching for Live, Shadow and Off, error categorization, and results returned rather than thrown; verify that Shadow makes no HTTP calls (WireMock receives zero requests) and that Off writes no log and runs no hook
+- [ ] 7.3 Implement `DefaultLogSanitizer` (header, query and nested JSON/form key redaction, sensitive tokens, raw-body policy, truncation, error message sanitization); verify a test for each scenario in `specs/execution-logging`
+- [ ] 7.4 Implement log record assembly (one record per execution, attempt summary, configuration version marker), with log-store failures isolated; verify that a throwing log store still returns the normal result
+
+## 8. Outcome hooks (outcome-hooks)
+
+- [ ] 8.1 Implement `IApiOutcomeHandler` with default no-op methods, and `ApiOutcomeDispatcher` (key resolution order, multiple handlers ordered, a fresh DI scope, a timeout, exception isolation recorded in `OutcomeHookErrorsJson`); verify a test for each scenario in `specs/outcome-hooks`
+- [ ] 8.2 Verify that hooks are skipped in Off mode and in Shadow mode unless the shadow-hook flag is set
+
+## 9. Event triggers (event-triggers)
+
+- [ ] 9.1 Implement `JsonPathTriggerConditionEvaluator` (the JSON condition tree, all operators, depth and node limits); verify operator tests and malformed or oversized condition tests
+- [ ] 9.2 Implement `ApiEventDispatcher` (case-insensitive matching, ordering, bounded parallelism, token mapping, per-trigger isolation, inactive-subscription skip, cascade depth, payload size limit, `TriggerDispatchResult`); verify tests for each scenario in `specs/event-triggers`
+
+## 10. Observability (observability)
+
+- [ ] 10.1 Add `ActivitySource` spans and `Meter` instruments with the allowed tag set; verify with an `ActivityListener`/`MeterListener` test the span nesting and that no URL query or correlation id is used as a tag
+
+## 11. DI registration and docs
+
+- [ ] 11.1 Implement `AddDynamicApiIntegration()` / `DynamicApiBuilder` (options, resolvers, handlers, stores, startup configuration validation); verify that a sample host starts and executes a Shadow call end to end
+- [ ] 11.2 Write a README covering quick start, Key Vault and AWS Secrets Manager resolver samples, secure defaults and how to relax them, the at-most-once delivery limitation, and configuration write access being privileged; verify that the quick start code compiles as a test
+
+## 12. EF Core package (ef-core-storage)
+
+- [ ] 12.1 Implement the `IEntityTypeConfiguration` classes (unique indexes, foreign keys, the trigger and log indexes, concurrency tokens on all configuration entities, text JSON columns); verify that a migration generated against SQLite contains the expected constraints
+- [ ] 12.2 Implement `DynamicApiDbContext` and `ApplyDynamicApiIntegrationConfigurations(schema, tablePrefix)`; verify that the embedded-context test produces prefixed and schema-qualified tables
+- [ ] 12.3 Implement the EF stores (no-tracking reads, cancellation) and `AddDynamicApiEntityFrameworkStores()`; verify by running the store contract suite from 2.2 against SQLite and against SQL Server (Testcontainers), and by checking that the concurrency conflict test fails the second save
+
+## 13. Integration verification and packaging
+
+- [ ] 13.1 Run an end-to-end test with the EF stores, WireMock and a published `Order.Created` event through Live, Shadow and Off; verify the expected HTTP calls, log records and hook calls
+- [ ] 13.2 Configure NuGet packaging (metadata, SourceLink, XML docs); verify that `dotnet pack` produces both packages and that `Core.nupkg` has no EF dependency
+
+## Workflow follow-up
+
+- `add-transactional-outbox` is specified as a separate change. Remaining recommended follow-ups, in priority order: `add-oauth2-client-credentials-auth`, `add-tenant-scoping`, `add-configuration-audit-trail`, `add-log-retention`, health checks.
+- Archive this change once it is implemented and reviewed.
