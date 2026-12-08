@@ -1,1 +1,18 @@
 .DS_Store
+
+# Build output
+bin/
+obj/
+artifacts/
+*.nupkg
+*.snupkg
+
+# Test output
+TestResults/
+coverage*.xml
+
+# IDE
+.vs/
+.idea/
+*.user
+*.suo

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\DynamicApiIntegration.Core\DynamicApiIntegration.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -2,10 +2,10 @@
 
 ## 1. Solution scaffolding
 
-- [ ] 1.1 Create `DynamicApiIntegration.sln` with the `src/` and `tests/` projects from the plan's §2 layout; verify with `dotnet build` that the solution builds
-- [ ] 1.2 Add `Directory.Build.props` (`TargetFrameworks` `net8.0;net10.0`, Nullable, TreatWarningsAsErrors, analyzers, XML docs, central package versions); verify that a deliberate nullable warning fails the build
-- [ ] 1.3 Add `.gitignore` and `.editorconfig`, and a CI workflow that runs build and test; verify that CI passes on an empty test run
-- [ ] 1.4 Verify that the Core project has no EF Core reference (`dotnet list package --include-transitive` shows no `Microsoft.EntityFrameworkCore`)
+- [x] 1.1 Create `DynamicApiIntegration.sln` with the `src/` and `tests/` projects from the plan's §2 layout; verify with `dotnet build` that the solution builds
+- [x] 1.2 Add `Directory.Build.props` (`TargetFrameworks` `net8.0;net10.0`, Nullable, TreatWarningsAsErrors, analyzers, XML docs, central package versions); verify that a deliberate nullable warning fails the build
+- [x] 1.3 Add `.gitignore` and `.editorconfig`, and a CI workflow that runs build and test; verify that CI passes on an empty test run
+- [x] 1.4 Verify that the Core project has no EF Core reference (`dotnet list package --include-transitive` shows no `Microsoft.EntityFrameworkCore`)
 
 ## 2. Domain model, validation and store contracts (integration-configuration)
 
