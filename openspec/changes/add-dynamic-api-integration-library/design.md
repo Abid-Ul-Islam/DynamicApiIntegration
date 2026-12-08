@@ -14,7 +14,7 @@ This is a greenfield project. The only input is `dynamic_third_party_api_integra
 **Non-Goals (this change):**
 - Durable or guaranteed delivery (outbox / background queue). See G-R1.
 - OAuth2, mTLS or HMAC-signed authentication. See G-S7.
-- A multi-tenant data model, an admin UI or REST API for configuration, a configuration audit trail, and log retention jobs. See the follow-ups.
+- An admin UI or REST API for configuration, a configuration audit trail, and log retention jobs. See the follow-ups.
 - Inbound webhooks (receiving calls from partners).
 
 ## Decisions
@@ -53,7 +53,7 @@ The source plan was reviewed for security and reliability gaps. **"Spec"** means
 | G-S6 | Redaction covers only JSON and form keys. Tokens in URL paths, XML bodies and exception messages are not covered. | Personal data (SSN, card numbers) in logs. | **Spec** `execution-logging` and `token-templating`: sensitive tokens, raw-body logging off for unparseable types, body logging can be disabled, error message sanitization. |
 | G-S7 | Auth types are limited to static secrets. There is no OAuth2 client credentials (with token caching and refresh), no mTLS, and no HMAC request signing. | Most modern partner APIs (banks, Salesforce, Microsoft Graph, and many webhook receivers) cannot be integrated. | **Follow-up** `add-oauth2-mtls-hmac-auth`. The `IAuthenticationHandler` and `IAuthHandlerFactory` extension points are kept so this needs no breaking change. |
 | G-S8 | Configuration write access is unacknowledged. Whoever can insert a trigger row decides where your data goes. | Insider or compromised admin exfiltration. | Documented as a consumer responsibility (proposal "Impact") and mitigated by G-S1. **Follow-up** `add-configuration-audit-trail` (who changed what, when, before and after). |
-| G-S9 | No multi-tenant isolation. Triggers are global by event name, and tenant lives only in `MetadataJson`. | In SaaS consumers, tenant A's event fires tenant B's integration. | **Follow-up** `add-tenant-scoping` (a `TenantId` on all entities, tenant-scoped store queries, the tenant included in the event dispatch API). |
+| G-S9 | No multi-tenant isolation. Triggers are global by event name, and tenant lives only in `MetadataJson`. | In SaaS consumers, tenant A's event fires tenant B's integration. | **Spec** `tenant-isolation` (moved into this change because the package is public and adding tenancy after 1.0 would be breaking; see D18). |
 | G-S10 | Unbounded inputs: event payload size, condition complexity, rendered size, response size (only *logged* size was capped). | Memory exhaustion and CPU denial of service. | **Spec** `event-triggers`, `token-templating` and `api-execution`: explicit limits, and response bodies read as a bounded stream. |
 | G-S11 | Runtime extra headers can override `Authorization`. | A caller can impersonate a different credential. | **Spec** `request-headers`: auth headers win unless override is explicitly enabled. |
 | G-S12 | TLS validation is not mentioned. | Teams disable validation in dev, and the setting leaks to production. | **Spec** `outbound-request-safety`: no global disable switch. |
@@ -103,12 +103,20 @@ Not applicable (greenfield). Releases start at `0.x` pre-release NuGet versions 
 
 **D14 – Scope:** this library only sends outbound calls. Inbound webhooks and an admin UI or API for configuration are out of scope.
 
-**D15 – Follow-up order:** `add-transactional-outbox` is specified now as its own change (database outbox table plus a background worker, with a seam for a broker transport, and ordering per partition key). The rest stay deferred: OAuth2 client credentials (the first auth type to add), tenant scoping, configuration audit trail, log retention (default 30 days, configurable), and health checks.
+**D15 – Follow-up order:** `add-transactional-outbox` is specified now as its own change (database outbox table plus a background worker, with a seam for a broker transport, and ordering per partition key). The rest stay deferred: OAuth2 client credentials (the first auth type to add), configuration audit trail, log retention (default 30 days, configurable), and health checks.
 
 **D16 – Distribution:** both packages are published publicly on NuGet.org under the MIT licence, with SourceLink, symbol packages (`.snupkg`), a package README and an icon.
 
 **D17 – Configuration audit trail:** there is no compliance requirement, so `add-configuration-audit-trail` is downgraded to optional and has the lowest follow-up priority.
 
+**D18 – Tenant isolation is built in, optional and explicit.**
+- `TenantId` is a nullable `string` (at most 64 characters, ordinal comparison) on `ApiEndpoint`, `ApiSubscription`, `ApiTrigger`, `ApiExecutionLog` and (in the outbox change) `OutboxMessage`. The subscription's tenant is denormalized from its endpoint for indexing, and validation keeps the two equal. `EndpointAuth` inherits its tenant from the endpoint.
+- Every store method takes a `TenantScope` (tenant id plus an include-shared flag) as an explicit parameter. *Alternative:* EF global query filters. Rejected because they are EF-only, easy to bypass with `IgnoreQueryFilters`, and invisible to non-EF stores. An explicit parameter makes every custom store implementation think about tenancy.
+- Tenant resolution: an explicit `TenantId` on the request or publish options, otherwise `ITenantContextAccessor` if one is registered, otherwise null.
+- Uniqueness when the tenant is null: SQL Server unique indexes already treat NULLs as equal. PostgreSQL needs `NULLS NOT DISTINCT` (PG 15+) and SQLite needs a filtered unique index on `Name WHERE TenantId IS NULL`, so the EF configuration applies a provider-specific index where needed.
+- Resilience pipeline, circuit breaker, concurrency limiter and configuration cache keys gain a tenant prefix: `tenant|endpointId|subscriptionId|configVersion`.
+- A not-found by id in another tenant returns the same error as a truly missing id, so ids can't be probed.
+
 ## Open Questions
 
-- Whether consumers will be multi-tenant (deciding `add-tenant-scoping`). This does not affect this change's tasks.
+None.

@@ -12,7 +12,9 @@
 - [ ] 2.1 Implement the models `ApiEndpoint`, `EndpointAuth`, `ApiSubscription`, `ApiTrigger`, `ApiExecutionLog` and `HeaderEntry`, the enums (`ExecutionMode`, `AuthType`, `HttpMethodType`, `BackoffStrategy`, `MissingTokenBehavior`, `ErrorCategory`, `HeaderMergeBehavior`), `ExecutionRequest` and `ExecutionResult`, and the exception types; verify that they compile and that unit tests cover defaults (mode `Live`, POST retry count 0, content type JSON)
 - [ ] 2.2 Implement the store interfaces (`IEndpointStore`, `IEndpointAuthStore`, `ISubscriptionStore`, `ITriggerStore`, `IExecutionLogStore`) plus in-memory test implementations; verify with a contract test suite that later also runs against EF
 - [ ] 2.3 Implement `IntegrationConfigurationValidator` (JSON fields, URLs, status code lists, retry values, header control characters, GET/DELETE body rule, POST retry without idempotency); verify that tests cover each scenario in `specs/integration-configuration` and `specs/api-execution`
-- [ ] 2.4 Implement the configuration cache with TTL and `Invalidate`; verify the kill-switch-within-TTL and explicit-invalidation scenarios with a fake `TimeProvider`
+- [ ] 2.4 Implement the configuration cache with TTL and `Invalidate`, with tenant-prefixed keys; verify the kill-switch-within-TTL and explicit-invalidation scenarios with a fake `TimeProvider`
+- [ ] 2.5 Add `TenantId` to the models, `TenantScope` to every store method, `ITenantContextAccessor`, tenant id format validation, and the cross-tenant reference rules in the validator; verify with tests for the single-tenant-unchanged, invalid-id, ambient-tenant and cross-tenant-reference scenarios in `specs/tenant-isolation`
+- [ ] 2.6 Implement tenant-scoped lookups in the in-memory stores, with shared configuration opt-in and tenant records preferred over shared ones on name collision; verify the event-does-not-cross-tenants, by-name, by-id-probing and tenant-override scenarios through the store contract suite
 
 ## 3. Templating (token-templating)
 
@@ -38,13 +40,14 @@
 - [ ] 6.2 Implement the idempotency key (stable across attempts) and the POST/PATCH retry gating; verify with WireMock that all attempts carry the same key
 - [ ] 6.3 Implement the circuit breaker and concurrency limiter per endpoint (`CircuitOpen`, `Throttled`); verify the open, half-open and throttle scenarios
 - [ ] 6.4 Verify that caller cancellation during backoff throws `OperationCanceledException` and that no more attempts are made
+- [ ] 6.5 Partition the circuit breaker and concurrency limiter by tenant; verify that an open circuit for Acme on a shared endpoint does not block Globex
 
 ## 7. Execution modes, engine and logging (execution-modes, api-execution, execution-logging)
 
 - [ ] 7.1 Implement `ExecutionModeResolver` with precedence and the `MaxAllowedExecutionMode` cap; verify a table-driven test of every precedence and cap combination
 - [ ] 7.2 Implement `ApiExecutionEngine`, branching for Live, Shadow and Off, error categorization, and results returned rather than thrown; verify that Shadow makes no HTTP calls (WireMock receives zero requests) and that Off writes no log and runs no hook
 - [ ] 7.3 Implement `DefaultLogSanitizer` (header, query and nested JSON/form key redaction, sensitive tokens, raw-body policy, truncation, error message sanitization); verify a test for each scenario in `specs/execution-logging`
-- [ ] 7.4 Implement log record assembly (one record per execution, attempt summary, configuration version marker), with log-store failures isolated; verify that a throwing log store still returns the normal result
+- [ ] 7.4 Implement log record assembly (one record per execution, attempt summary, configuration version marker, tenant id, `{{TenantId}}` token, tenant passed to secret and token resolvers), with log-store failures isolated; verify that a throwing log store still returns the normal result
 
 ## 8. Outcome hooks (outcome-hooks)
 
@@ -58,26 +61,26 @@
 
 ## 10. Observability (observability)
 
-- [ ] 10.1 Add `ActivitySource` spans and `Meter` instruments with the allowed tag set; verify with an `ActivityListener`/`MeterListener` test the span nesting and that no URL query or correlation id is used as a tag
+- [ ] 10.1 Add `ActivitySource` spans and `Meter` instruments with the allowed tag set (tenant tag on metrics only when opted in); verify with an `ActivityListener`/`MeterListener` test the span nesting and that no URL query or correlation id is used as a tag
 
 ## 11. DI registration and docs
 
 - [ ] 11.1 Implement `AddDynamicApiIntegration()` / `DynamicApiBuilder` (options, resolvers, handlers, stores, startup configuration validation); verify that a sample host starts and executes a Shadow call end to end
-- [ ] 11.2 Write a README covering quick start, Key Vault and AWS Secrets Manager resolver samples, secure defaults and how to relax them, the at-most-once delivery limitation, and configuration write access being privileged; verify that the quick start code compiles as a test
+- [ ] 11.2 Write a README covering quick start, multi-tenant setup and shared configuration, Key Vault and AWS Secrets Manager resolver samples, secure defaults and how to relax them, the at-most-once delivery limitation, and configuration write access being privileged; verify that the quick start code compiles as a test
 
 ## 12. EF Core package (ef-core-storage)
 
-- [ ] 12.1 Implement the `IEntityTypeConfiguration` classes (unique indexes, foreign keys, the trigger and log indexes, concurrency tokens on all configuration entities, text JSON columns); verify that a migration generated against SQLite contains the expected constraints
+- [ ] 12.1 Implement the `IEntityTypeConfiguration` classes (unique indexes per tenant with null-tenant handling for each provider, tenant-leading indexes, foreign keys, the trigger and log indexes, concurrency tokens on all configuration entities, text JSON columns); verify that a migration generated against SQLite contains the expected constraints
 - [ ] 12.2 Implement `DynamicApiDbContext` and `ApplyDynamicApiIntegrationConfigurations(schema, tablePrefix)`; verify that the embedded-context test produces prefixed and schema-qualified tables
 - [ ] 12.3 Implement the EF stores (no-tracking reads, cancellation) and `AddDynamicApiEntityFrameworkStores()`; verify by running the store contract suite from 2.2 against SQLite and against SQL Server (Testcontainers), and by checking that the concurrency conflict test fails the second save
 
 ## 13. Integration verification and packaging
 
-- [ ] 13.1 Run an end-to-end test with the EF stores, WireMock and a published `Order.Created` event through Live, Shadow and Off; verify the expected HTTP calls, log records and hook calls
+- [ ] 13.1 Run an end-to-end test with the EF stores, WireMock and a published `Order.Created` event through Live, Shadow and Off, for two tenants plus a shared trigger; verify the expected HTTP calls, log records and hook calls, and that no request uses the other tenant's endpoint or credentials
 - [ ] 13.2 Configure public NuGet.org packaging (MIT `PackageLicenseExpression`, SourceLink, `.snupkg` symbols, package README and icon, XML docs, deterministic builds); verify that `dotnet pack` produces both packages, that `Core.nupkg` has no EF dependency, and that the package validates with `dotnet nuget verify` or NuGet Package Explorer
 - [ ] 13.3 Add a `LICENSE` (MIT) file and a release workflow that publishes to NuGet.org from a version tag using an API key stored as a CI secret; verify with a dry run that packs without pushing
 
 ## Workflow follow-up
 
-- `add-transactional-outbox` is specified as a separate change. Remaining recommended follow-ups, in priority order: `add-oauth2-client-credentials-auth`, `add-tenant-scoping`, `add-log-retention`, health checks, and, optionally, `add-configuration-audit-trail` (no compliance need).
+- `add-transactional-outbox` is specified as a separate change. Remaining recommended follow-ups, in priority order: `add-oauth2-client-credentials-auth`, `add-log-retention`, health checks, and, optionally, `add-configuration-audit-trail` (no compliance need).
 - Archive this change once it is implemented and reviewed.

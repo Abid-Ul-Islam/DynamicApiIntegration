@@ -14,14 +14,14 @@ EF Core persistence SHALL ship in a separate package. The core package SHALL NOT
 - **THEN** no EF Core assemblies are pulled in transitively
 
 ### Requirement: Relational constraints enforced
-The schema SHALL enforce: unique endpoint name; a unique index on the auth record's endpoint id (1:1); subscription name unique per endpoint; foreign keys from auth to endpoint, from subscription to endpoint and from trigger to subscription; and an index on trigger event name plus active flag plus execution order.
+The schema SHALL enforce: endpoint name unique per tenant, with a null tenant counted as one scope on every provider; a unique index on the auth record's endpoint id (1:1); subscription name unique per endpoint; foreign keys from auth to endpoint, from subscription to endpoint and from trigger to subscription; and an index on tenant id, trigger event name, active flag and execution order.
 
 #### Scenario: Duplicate auth via database
 - **WHEN** two auth records with the same endpoint id are saved
 - **THEN** the database rejects the second with a unique constraint violation
 
 ### Requirement: Indexes for log queries
-The execution log table SHALL have indexes on execution time, correlation id, and subscription id plus execution time.
+The execution log table SHALL have indexes on execution time, correlation id, subscription id plus execution time, and tenant id plus execution time.
 
 #### Scenario: Retention query uses index
 - **WHEN** logs older than a given date are queried

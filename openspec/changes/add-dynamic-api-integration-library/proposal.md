@@ -16,6 +16,7 @@ This change sets up a reusable library in which integrations are **data**: endpo
   - A response size cap applied while the body is read, not only when it is logged.
   - Single-pass templating, so token values are never re-evaluated.
   - Configurable success criteria for responses.
+  - Optional tenant isolation, so multi-tenant applications cannot route one customer's events to another customer's integrations.
   - A depth limit on triggers that cascade through outcome handlers.
   - Plain-text credentials refused by default, and configuration validated when it is written as well as when it is used.
 
@@ -34,6 +35,7 @@ This change sets up a reusable library in which integrations are **data**: endpo
 - `outcome-hooks`: Named success and failure handlers: key matching, ordering and exception isolation.
 - `execution-logging`: Persisted execution records, redaction of secrets and personal data, size limits, and isolation from logging failures.
 - `observability`: Tracing spans and metrics for dispatch, execution, retries and hooks.
+- `tenant-isolation`: An optional tenant id on configuration, requests and logs, so one deployment can serve many customers without events, credentials or resilience state crossing between them.
 - `ef-core-storage`: EF Core persistence of the configuration and logs, including constraints, concurrency and embedding in an existing context.
 
 ### Modified Capabilities
@@ -44,4 +46,4 @@ None. This is a greenfield project.
 - **New code:** two NuGet packages and two test projects (see the plan's §2 project layout).
 - **Dependencies:** `Microsoft.Extensions.Http`, `Microsoft.Extensions.Http.Resilience` (Polly v8), `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions`, `System.Diagnostics.DiagnosticSource`, and `Microsoft.EntityFrameworkCore` (EF package only).
 - **Consumers:** register the library through DI, supply a store implementation (or the EF package) and an optional `ISecretResolver`, `ITokenResolver` and `IApiOutcomeHandler`. Whoever can write integration configuration can direct outbound traffic, so consumers must treat configuration write access as privileged (see `outbound-request-safety`).
-- **Out of scope here, recommended as follow-up changes:** transactional outbox delivery, OAuth2 client-credentials and mTLS authentication, HMAC request signing, a multi-tenant data model, a configuration change audit trail, and log retention and purge jobs. See `design.md`.
+- **Out of scope here, recommended as follow-up changes:** transactional outbox delivery (written as `add-transactional-outbox`), OAuth2 client-credentials and mTLS authentication, HMAC request signing, a configuration change audit trail, and log retention and purge jobs. See `design.md`.

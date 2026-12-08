@@ -14,11 +14,13 @@ This change builds on `add-dynamic-api-integration-library`, specifically `IApiE
 
 **D1 – A two-table model.** `OutboxMessages` (id as UUIDv7, event name, payload, partition key, sequence, tokens, idempotency key, mode override, cascade depth, trace context, status, timestamps) and `OutboxDeliveries` (id, message id, trigger id, subscription id, status `Pending|InFlight|Scheduled|Completed|Skipped|DeadLettered`, attempt count, next attempt time, lease owner, lease expiry, last error, last execution log id). *Alternative:* one table with a status per message. Rejected because partial fan-out failure would re-send deliveries that had already succeeded.
 
+**D1b – Tenant:** `OutboxMessages.TenantId` is captured at enqueue time (explicit or from the accessor). The ordering key is `(TenantId, PartitionKey)`, and the index becomes `(TenantId, PartitionKey, Sequence)`.
+
 **D2 – Fan-out is expanded once.** The first worker to claim a pending message evaluates its triggers (conditions and token mappings) and writes the delivery rows in one transaction. It then marks the message `Expanded`. Re-evaluating on every retry would make deliveries depend on configuration changed after the event.
 
 **D3 – Claiming is an atomic conditional update.** The worker runs `UPDATE ... SET LeaseOwner=@me, LeaseExpiresAt=@t WHERE Id IN (candidates) AND (Status='Pending' OR (Status='InFlight' AND LeaseExpiresAt<@now) OR (Status='Scheduled' AND NextAttemptAt<=@now))`, then reads back the rows it owns. This is portable across SQL Server, PostgreSQL and SQLite, and needs neither `SKIP LOCKED` nor provider-specific hints. *Alternative:* `FOR UPDATE SKIP LOCKED`. Faster, but not portable. It can be added later as an optimization for a specific provider.
 
-**D4 – Ordering by partition:** a candidate delivery is eligible only if no message with the same partition key and a lower `Sequence` has a delivery that is not finished (under the `Block` policy, `DeadLettered` counts as not finished). `Sequence` is a monotonic value from the store: an identity column in EF. The supporting index is on `(PartitionKey, Sequence)`.
+**D4 – Ordering by partition:** a candidate delivery is eligible only if no message with the same partition key and a lower `Sequence` has a delivery that is not finished (under the `Block` policy, `DeadLettered` counts as not finished). `Sequence` is a monotonic value from the store: an identity column in EF. The supporting index is on `(TenantId, PartitionKey, Sequence)`.
 
 **D5 – Enqueue through the consumer's context.** The EF `IOutboxStore` adds the entity to the consumer's `DbContext` and does **not** call `SaveChanges`, so it joins the consumer's transaction. A non-EF store must take part in the caller's transaction in the same way. This is documented as a contract of the store.
 

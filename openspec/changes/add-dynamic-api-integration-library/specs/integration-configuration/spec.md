@@ -7,10 +7,10 @@ Defines the stored configuration that describes third-party integrations (endpoi
 ## ADDED Requirements
 
 ### Requirement: Endpoint definition
-The library SHALL represent each third-party service as an endpoint with a unique name, an absolute base URL, a default timeout greater than zero, a default execution mode (default `Live`), an active flag, an optional description, optional consumer metadata, and creation and update timestamps.
+The library SHALL represent each third-party service as an endpoint with an optional tenant id, a name unique within its tenant, an absolute base URL, a default timeout greater than zero, a default execution mode (default `Live`), an active flag, an optional description, optional consumer metadata, and creation and update timestamps.
 
 #### Scenario: Endpoint names are unique
-- **WHEN** two endpoints are stored with the same name, compared case-insensitively
+- **WHEN** two endpoints in the same tenant are stored with the same name, compared case-insensitively
 - **THEN** the second write is rejected with a configuration validation error
 
 #### Scenario: Invalid timeout rejected
@@ -73,7 +73,7 @@ The execution path SHALL validate the configuration it is about to use, and SHAL
 - **THEN** the result has `IsSuccess = false` with error category `Configuration`, and no HTTP request is sent
 
 ### Requirement: Storage-agnostic, asynchronous store contracts
-Configuration and logs SHALL be read and written only through asynchronous store contracts that accept a cancellation token. These are: endpoint lookup by id, by name, and paged listing with an active filter; auth lookup by endpoint; subscription lookup by id, by endpoint and name, and active subscriptions by endpoint; trigger lookup by id, active triggers by event name in execution order, and triggers by subscription; and an execution log write.
+Configuration and logs SHALL be read and written only through asynchronous store contracts that accept a tenant scope and a cancellation token. These are: endpoint lookup by id, by name, and paged listing with an active filter; auth lookup by endpoint; subscription lookup by id, by endpoint and name, and active subscriptions by endpoint; trigger lookup by id, active triggers by event name in execution order, and triggers by subscription; and an execution log write.
 
 #### Scenario: Custom store implementation
 - **WHEN** a consumer registers its own store implementations and no EF Core package is referenced

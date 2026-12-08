@@ -18,6 +18,7 @@ Prerequisite: `add-dynamic-api-integration-library` is implemented.
 - [ ] 3.3 Implement outcome classification, the durable retry schedule, dead-lettering and deterministic idempotency keys; verify the 503-then-recover, 400-dead-lettered-immediately and same-key-after-restart tests with WireMock and a fake `TimeProvider`
 - [ ] 3.4 Implement partition ordering with the `Block` and `Skip` policies; verify the update-waits-for-create, block and skip tests
 - [ ] 3.5 Resolve the execution mode at delivery time; verify that an endpoint switched to `Off` completes the delivery as skipped with no HTTP call
+- [ ] 3.6 Capture the tenant at enqueue and use it for expansion, delivery and requeue, with partition ordering scoped by tenant; verify the no-ambient-tenant and same-partition-key-in-two-tenants scenarios
 
 ## 4. Operations
 
@@ -26,7 +27,7 @@ Prerequisite: `add-dynamic-api-integration-library` is implemented.
 
 ## 5. EF Core store
 
-- [ ] 5.1 Add the `OutboxMessages` and `OutboxDeliveries` entity configurations (identity `Sequence`, indexes on `(Status, NextAttemptAt)` and `(PartitionKey, Sequence)`), included in `ApplyDynamicApiIntegrationConfigurations`; verify that a generated migration contains the tables and indexes
+- [ ] 5.1 Add the `OutboxMessages` and `OutboxDeliveries` entity configurations (identity `Sequence`, indexes on `(Status, NextAttemptAt)` and `(TenantId, PartitionKey, Sequence)`), included in `ApplyDynamicApiIntegrationConfigurations`; verify that a generated migration contains the tables and indexes
 - [ ] 5.2 Implement `EfOutboxStore` (enqueue without `SaveChanges`, and an atomic conditional-update claim); verify the store contract suite against SQLite and SQL Server (Testcontainers), including the transaction-rollback test and a two-worker no-double-claim test
 
 ## 6. Integration and docs

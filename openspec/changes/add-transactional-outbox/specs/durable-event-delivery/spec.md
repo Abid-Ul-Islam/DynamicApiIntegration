@@ -113,6 +113,17 @@ Completed messages and their deliveries SHALL be deleted after a configurable re
 - **WHEN** a completed message is older than the retention period
 - **THEN** the cleanup process deletes it and its payload
 
+### Requirement: Tenant preserved through the outbox
+An enqueued message SHALL record the tenant id resolved at enqueue time. Fan-out, delivery and requeue SHALL use that tenant's scope, never the worker's ambient context. Partition ordering SHALL be scoped to tenant and partition key together.
+
+#### Scenario: Worker has no ambient tenant
+- **WHEN** an event is enqueued for tenant `acme` and later delivered by a background worker with no HTTP context
+- **THEN** only Acme's triggers are expanded and executed
+
+#### Scenario: Same partition key in two tenants
+- **WHEN** Acme and Globex both enqueue messages with partition key `order-1`, and Acme's delivery is blocked
+- **THEN** Globex's message is still delivered
+
 ### Requirement: Outbox telemetry
 The library SHALL emit metrics for pending message count, delivery lag (enqueue to completion), attempts, dead-letter count and blocked partition count, and SHALL link the delivery span to the trace that enqueued the message.
 
