@@ -65,6 +65,24 @@ The library SHALL expose a validator that consumers and stores can run before pe
 - **WHEN** a well-formed endpoint, auth record, subscription and trigger are validated
 - **THEN** validation returns no errors
 
+### Requirement: Validation of auth records and headers
+The validator SHALL also reject: an auth record without a credential field its auth type needs; a literal Basic username containing `:`; and invalid header names, whether in extra headers, the API key header or the idempotency header.
+
+#### Scenario: Missing credential field
+- **WHEN** an auth record of type `Bearer` has no bearer token
+- **THEN** validation fails, naming the `BearerToken` field
+
+### Requirement: Validation of subscriptions and triggers
+The validator SHALL also reject: a missing relative path; unknown enum values; status codes outside 100–599 or an empty success code list; malformed placeholders in any template; and token mappings that are not an object of non-empty paths. Retries configured for POST or PATCH without an idempotency key SHALL be a warning, not an error.
+
+#### Scenario: Malformed placeholder
+- **WHEN** a relative path contains `{{Order Id}}`
+- **THEN** validation fails, naming the field
+
+#### Scenario: POST retries without idempotency key
+- **WHEN** a POST subscription sets 3 retries and no idempotency key
+- **THEN** validation passes with a warning, and the subscription is not retried
+
 ### Requirement: Configuration validated again at execution time
 The execution path SHALL validate the configuration it is about to use, and SHALL fail with error category `Configuration` before any network activity if that configuration is invalid. This covers data written without going through the validator.
 
@@ -104,3 +122,36 @@ The library SHALL support caching configuration lookups for a configurable time-
 #### Scenario: Explicit invalidation
 - **WHEN** the consumer invalidates the cache after changing a subscription
 - **THEN** the next execution uses the changed subscription
+
+### Requirement: Cache entries and invalidation
+The cache SHALL be on by default and MAY be turned off; a TTL of zero also disables it. Entries SHALL be kept per tenant, and name lookups SHALL share an entry regardless of case. Invalidating a tenant SHALL leave other tenants' entries; invalidating shared configuration SHALL drop the entries of every tenant that sees it.
+
+#### Scenario: Invalidating one tenant
+- **WHEN** the cache for tenant `acme` is invalidated
+- **THEN** tenant `globex` keeps its cached entries
+
+### Requirement: What the cache does not keep
+Not-found results SHALL NOT be cached, nor results loaded while an invalidation ran. At most a configurable number of entries (default 10,000) SHALL be kept; when full, new results SHALL NOT be cached.
+
+#### Scenario: Not-found result not cached
+- **WHEN** a lookup finds nothing and the endpoint is created a moment later
+- **THEN** the next lookup finds it, without waiting for the TTL
+
+#### Scenario: Cache full
+- **WHEN** the cache holds its maximum number of entries
+- **THEN** further lookups read the store every time until entries expire
+
+### Requirement: Startup checks
+When the host starts, the library SHALL check its settings and fail start-up with one message that names every invalid setting. It SHALL also fail if any of the five stores is not registered, saying how to register one. It SHALL log a warning at start for each relaxed security setting that is on: plain-text credentials, auth header override, plain http for all hosts, and runtime mode override.
+
+#### Scenario: Invalid settings
+- **WHEN** the handler timeout is zero and the maximum parallelism is 0
+- **THEN** start-up fails with a message naming both settings
+
+#### Scenario: Missing store
+- **WHEN** the library is added without any store
+- **THEN** start-up fails with a message naming the missing store and the method that registers one
+
+#### Scenario: Relaxed setting warned
+- **WHEN** plain http is allowed for all hosts
+- **THEN** a warning naming that setting is logged at start-up

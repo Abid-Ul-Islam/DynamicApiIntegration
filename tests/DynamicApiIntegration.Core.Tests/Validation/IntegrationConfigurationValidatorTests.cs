@@ -281,4 +281,15 @@ public class IntegrationConfigurationValidatorTests
         Assert.True(_validator.Validate(subscription, endpoint).IsValid);
         Assert.True(_validator.Validate(trigger, subscription).IsValid);
     }
+
+    [Fact]
+    public void Basic_user_name_with_a_colon_is_rejected()
+    {
+        var auth = new EndpointAuth { EndpointId = Guid.NewGuid(), AuthType = AuthType.Basic, Username = "a:b", Password = "pw" };
+        var reference = new EndpointAuth { EndpointId = auth.EndpointId, AuthType = AuthType.Basic, Username = "env:USER", Password = "env:PW", ResolveSecretsViaResolver = true };
+
+        // A literal is checked here; a secret reference is checked once resolved, at execution time.
+        Assert.Contains(_validator.Validate(auth).Errors, i => i.Field == nameof(EndpointAuth.Username));
+        Assert.DoesNotContain(_validator.Validate(reference).Errors, i => i.Field == nameof(EndpointAuth.Username));
+    }
 }

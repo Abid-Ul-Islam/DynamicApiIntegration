@@ -7,7 +7,7 @@ Makes outbound calls resilient to transient failures (retries, backoff, rate-lim
 ## ADDED Requirements
 
 ### Requirement: Retry on configured conditions
-A failed attempt SHALL be retried, up to the subscription's maximum retry count, when it failed with a network exception (if enabled), a per-attempt timeout (if enabled), or a status code in the subscription's retry status codes (default `408,429,500,502,503,504`).
+A failed attempt SHALL be retried, up to the subscription's maximum retry count, when it failed with a network exception (retried by default), a per-attempt timeout (not retried by default, because the server may already have processed the request), or a status code in the subscription's retry status codes (default `408,429,500,502,503,504`).
 
 #### Scenario: Transient 503 then success
 - **WHEN** the first attempt returns 503, the second returns 200, and the max retry count is 3
@@ -32,7 +32,7 @@ When a subscription enables idempotency, the library SHALL send an idempotency h
 - **THEN** all three attempts carry the same `Idempotency-Key` value
 
 ### Requirement: Backoff strategies with jitter
-Delays between attempts SHALL follow the configured strategy (`Constant`, `Linear` or `Exponential`) from the base delay. Jitter SHALL be applied when enabled (the default).
+Delays between attempts SHALL follow the configured strategy (`Constant`, `Linear` or `Exponential`, default `Exponential`) from the base delay (default 500 ms). Jitter SHALL be applied when enabled (the default).
 
 #### Scenario: Exponential without jitter
 - **WHEN** the base delay is 500 ms, the strategy is exponential and jitter is off
@@ -86,7 +86,7 @@ Only network errors, timeouts and status codes 408, 429 and 5xx SHALL count as c
 - **THEN** the next attempt fails with `CircuitOpen` and nothing more is sent
 
 ### Requirement: Concurrency limit per endpoint
-The library SHALL support an optional maximum number of concurrent in-flight requests per endpoint (off by default). Executions beyond the limit SHALL wait in a bounded queue, or else fail with error category `Throttled`.
+The library SHALL support an optional maximum number of concurrent in-flight requests per endpoint (off by default; when on, 10 in flight and no queue unless configured). Executions beyond the limit SHALL wait in a bounded queue, or else fail with error category `Throttled`.
 
 #### Scenario: Limit reached
 - **WHEN** the limit is 2, 2 requests are in flight and the queue is full

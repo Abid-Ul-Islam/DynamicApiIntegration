@@ -155,6 +155,8 @@ public sealed class HostingTests
         {
             o.Authentication.AllowPlainTextCredentials = true;
             o.OutboundSafety.AllowInsecureHttp = true;
+            o.Authentication.AllowAuthHeaderOverride = true;
+            o.Execution.AllowRuntimeModeOverride = true;
         }).UseStore<InMemoryIntegrationStore>();
         using var host = builder.Build();
 
@@ -162,6 +164,8 @@ public sealed class HostingTests
 
         Assert.Contains(logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("plain", StringComparison.OrdinalIgnoreCase) && e.Message.Contains("credential", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("AllowInsecureHttp", StringComparison.Ordinal));
+        Assert.Contains(logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("AllowAuthHeaderOverride", StringComparison.Ordinal));
+        Assert.Contains(logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("AllowRuntimeModeOverride", StringComparison.Ordinal));
         await host.StopAsync();
     }
 

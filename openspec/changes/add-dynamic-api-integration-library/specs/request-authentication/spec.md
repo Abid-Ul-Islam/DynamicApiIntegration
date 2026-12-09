@@ -14,11 +14,15 @@ For auth type `Bearer`, the request SHALL carry `Authorization: Bearer <token>`.
 - **THEN** the outbound request has header `Authorization: Bearer abc`
 
 ### Requirement: Basic authentication
-For auth type `Basic`, the request SHALL carry `Authorization: Basic <base64(utf8(username:password))>`.
+For auth type `Basic`, the request SHALL carry `Authorization: Basic <base64(utf8(username:password))>`. A username containing `:` SHALL fail with error category `Authentication` and send nothing.
 
 #### Scenario: Non-ASCII credentials
 - **WHEN** an endpoint with username `jürgen` and password `p:ss` is executed
 - **THEN** the header value is the Base64 of the UTF-8 bytes of `jürgen:p:ss`
+
+#### Scenario: Username with a colon
+- **WHEN** the resolved username is `a:b`
+- **THEN** the execution fails with error category `Authentication`, and nothing is sent
 
 ### Requirement: API key in header
 For auth type `ApiKeyHeader`, the request SHALL carry a header named by the configured key name, with the configured key value.
@@ -69,6 +73,13 @@ When an auth record is marked to resolve secrets through the resolver, each cred
 #### Scenario: Resolver failure
 - **WHEN** the secret resolver throws
 - **THEN** the execution fails with error category `Authentication`, no request is sent, and the secret reference (not a value) appears in the error
+
+### Requirement: Default secret resolver
+Unless the consumer registers its own, the library SHALL use a resolver that understands `env:NAME` (an environment variable) and `config:Key` (an application configuration value), and rejects any other reference. Resolving a secret with no resolver available SHALL be a `Configuration` error.
+
+#### Scenario: Environment reference
+- **WHEN** the bearer token is `env:PARTNER_TOKEN` and no custom resolver is registered
+- **THEN** the token is read from the `PARTNER_TOKEN` environment variable
 
 ### Requirement: Encrypted secrets bound to the owning tenant
 The shipped Data Protection secret resolver SHALL bind each encrypted secret to the tenant that owns the record. Ciphertext copied into another tenant's record SHALL NOT decrypt, and a shared endpoint's secret SHALL be decrypted with the shared owner's key rather than the requesting tenant's.

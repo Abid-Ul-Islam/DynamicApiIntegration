@@ -27,6 +27,11 @@ public class ModelDefaultsTests
         Assert.False(subscription.EnableIdempotencyKey);
         Assert.False(subscription.ExecuteOutcomeHooksInShadowMode);
         Assert.False(subscription.AllowRawBodyLogging);
+        Assert.Equal(500, subscription.RetryDelayMilliseconds);
+        Assert.True(subscription.RetryOnHttpRequestException);
+        Assert.False(subscription.RetryOnTimeout);
+        Assert.True(subscription.LogRequestBody);
+        Assert.True(subscription.LogResponseBody);
     }
 
     [Theory]

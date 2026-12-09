@@ -54,7 +54,7 @@ Subscriptions SHALL be able to turn off request and/or response body logging com
 - **THEN** the stored response body is null and the other fields are populated
 
 ### Requirement: Size bounds
-Logged bodies and header collections SHALL be truncated at a configurable maximum (default 64 KB per body), with an explicit truncation indicator.
+Logged bodies and header collections SHALL be truncated at a configurable maximum in UTF-8 bytes (default 64 KB for each body and for the header collection), with an explicit truncation indicator (`…[TRUNCATED]`). Truncation SHALL NOT split a multi-byte character.
 
 #### Scenario: Large request truncated
 - **WHEN** a 200 KB request body is logged

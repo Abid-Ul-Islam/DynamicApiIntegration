@@ -7,14 +7,14 @@ Provides standard tracing and metrics so operators can see the volume, latency, 
 ## ADDED Requirements
 
 ### Requirement: Tracing spans
-The library SHALL emit spans, through a named activity source, for event dispatch, subscription execution, each HTTP attempt and outcome-hook dispatch. Spans SHALL be tagged with the event name, endpoint name, subscription name, mode, status code and error category, and SHALL nest under the caller's current trace.
+The library SHALL emit spans, through the activity source `DynamicApiIntegration`, for event dispatch, subscription execution, each HTTP attempt and outcome-hook dispatch. Spans SHALL be tagged with the event name, endpoint name, subscription name, mode, status code and error category, and SHALL nest under the caller's current trace.
 
 #### Scenario: Span hierarchy
 - **WHEN** an event triggers one subscription that retries once
 - **THEN** a dispatch span contains an execution span, which contains two attempt spans
 
 ### Requirement: Metrics
-The library SHALL publish, through a named meter: an execution count, an execution duration histogram, an attempt and retry count, a failure count by error category, a skipped-execution count by mode (counting `Off` and `Shadow` executions, since neither sends anything), a trigger match and skip count, an outcome-hook duration and error count, a circuit state change count, and a log-write failure count.
+The library SHALL publish, through the meter `DynamicApiIntegration`: an execution count, an execution duration histogram, an attempt and retry count, a failure count by error category, a skipped-execution count by mode (counting `Off` and `Shadow` executions, since neither sends anything), a trigger match and skip count, an outcome-hook duration and error count, a circuit state change count, and a log-write failure count.
 
 #### Scenario: Off-mode metric
 - **WHEN** an `Off` execution occurs

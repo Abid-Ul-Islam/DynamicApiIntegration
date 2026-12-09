@@ -171,3 +171,14 @@ token-templating | Null in JSON value position | Null_in_json_value_position_is_
 token-templating | Bad format specifier | Bad_format_specifier_names_token_and_specifier
 token-templating | Oversized payload | Oversized_output_fails, Default_size_limit_is_one_megabyte
 token-templating | Sensitive path token | Sensitive_path_token_is_redacted_in_logged_text
+integration-configuration | Missing credential field | Auth_types_require_their_credential_fields
+integration-configuration | Malformed placeholder | Malformed_placeholders_in_templates_are_rejected
+integration-configuration | POST retries without idempotency key | Post_retries_without_idempotency_key_is_a_warning_not_an_error
+integration-configuration | Invalidating one tenant | Invalidating_a_tenant_leaves_other_tenants_cached, Invalidating_shared_configuration_drops_entries_of_tenants_that_include_it, Zero_ttl_disables_caching, Stores_are_cached_unless_disabled_and_registration_is_idempotent, Name_lookups_share_an_entry_regardless_of_case
+integration-configuration | Not-found result not cached | Not_found_results_are_not_cached, A_load_racing_with_invalidation_is_not_cached
+integration-configuration | Cache full | A_full_cache_stops_caching_new_results
+integration-configuration | Invalid settings | Invalid_settings_fail_start_naming_each_setting
+integration-configuration | Missing store | Missing_store_fails_start_naming_the_fix
+integration-configuration | Relaxed setting warned | Relaxed_security_settings_log_startup_warnings, Literal_token_with_opt_in_is_used_and_startup_warning_is_logged
+request-authentication | Username with a colon | Basic_user_name_with_colon_is_an_authentication_error, Basic_user_name_with_a_colon_is_rejected
+request-authentication | Environment reference | Default_resolver_reads_environment_and_configuration, Secret_resolution_without_a_registered_resolver_is_a_configuration_error

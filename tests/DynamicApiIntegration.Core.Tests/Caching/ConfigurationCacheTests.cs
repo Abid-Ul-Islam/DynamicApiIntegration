@@ -191,4 +191,25 @@ public class ConfigurationCacheTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cached.GetByNameAsync(TenantScope.Shared, "x", cancelled));
     }
+
+    [Fact]
+    public async Task A_full_cache_stops_caching_new_results()
+    {
+        var cache = new DynamicApiConfigurationCache(new ConfigurationCacheOptions { TimeToLive = TimeSpan.FromSeconds(30), MaxEntries = 1 }, _time);
+        var stripe = StoreContractTests.Endpoint("Stripe");
+        var adyen = StoreContractTests.Endpoint("Adyen");
+        _inner.Save(stripe);
+        _inner.Save(adyen);
+        IEndpointStore cached = new CachingEndpointStore(_inner, cache);
+        await cached.GetByNameAsync(TenantScope.Shared, "Stripe");
+        await cached.GetByNameAsync(TenantScope.Shared, "Adyen");
+
+        stripe.IsActive = false;
+        adyen.IsActive = false;
+        _inner.Save(stripe);
+        _inner.Save(adyen);
+
+        Assert.True((await cached.GetByNameAsync(TenantScope.Shared, "Stripe"))!.IsActive);
+        Assert.False((await cached.GetByNameAsync(TenantScope.Shared, "Adyen"))!.IsActive);
+    }
 }

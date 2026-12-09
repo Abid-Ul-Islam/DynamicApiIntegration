@@ -337,7 +337,8 @@ builder.Services.AddDynamicApiIntegration(options =>
 ## Retries, idempotency and the circuit breaker
 
 Each subscription sets its retry count, delay, backoff (`Constant`, `Linear`, `Exponential`) with optional jitter, and
-which status codes and errors are retried (default 408, 429, 500, 502, 503, 504, timeouts and network errors).
+which status codes and errors are retried (default 408, 429, 500, 502, 503, 504 and network errors; per-attempt timeouts only with `RetryOnTimeout`, because a
+timed-out request may already have been processed).
 `Retry-After` is honoured on 429 and 503 up to `Resilience.RetryAfterCap` (60 s). The whole execution, retries included,
 is bounded by a budget (attempt timeout × attempts, at most `Resilience.MaxExecutionBudget`, 5 min).
 
@@ -403,9 +404,24 @@ builder.Services.AddOpenTelemetry()
 ```
 
 Spans: `dynamic_api.dispatch` › `dynamic_api.execute` › `dynamic_api.attempt` and `dynamic_api.hooks`, under your
-current trace. Metrics: executions and their duration, attempts, retries, failures by error type, executions skipped by
-mode, trigger matches and skips, hook duration and errors, circuit state changes and log-write failures. Tags never
-contain URLs, header or token values, bodies, ids or correlation ids.
+current trace. Tags never contain URLs, header or token values, bodies, ids or correlation ids.
+
+| Metric | Type | Counts |
+| --- | --- | --- |
+| `dynamic_api.executions` | counter | executions that sent a request |
+| `dynamic_api.execution.duration` | histogram (s) | execution time, retries included |
+| `dynamic_api.attempts` / `dynamic_api.retries` | counter | HTTP attempts, and retries scheduled |
+| `dynamic_api.failures` | counter | failed executions, by `error.type` |
+| `dynamic_api.executions.skipped` | counter | `Off` and `Shadow` executions, by `dynamic_api.mode` |
+| `dynamic_api.trigger.matches` / `dynamic_api.trigger.skips` | counter | matched triggers, and skips by `dynamic_api.skip_reason` |
+| `dynamic_api.hook.duration` / `dynamic_api.hook.errors` | histogram (s) / counter | outcome handler time and errors |
+| `dynamic_api.circuit.state_changes` | counter | circuit transitions, by `dynamic_api.circuit_state` |
+| `dynamic_api.log.write_failures` | counter | execution logs that could not be stored |
+
+Tags: `dynamic_api.endpoint`, `dynamic_api.subscription`, `dynamic_api.event`, `dynamic_api.mode`,
+`http.response.status_class`, `error.type`, `dynamic_api.skip_reason`, `dynamic_api.circuit_state`,
+`dynamic_api.callback`, and `dynamic_api.tenant` when enabled. Spans also carry `http.response.status_code`,
+`dynamic_api.attempt`, `dynamic_api.cascade_depth` and the tenant. Tag names are constants on `DynamicApiTelemetry.Tags`.
 
 The library removes the HTTP client factory's request loggers from its own client, because they log request paths,
 which can contain sensitive tokens. If you enable .NET's HTTP client tracing or metrics (for example
