@@ -1,5 +1,7 @@
 # Tasks
 
+Milestones: each numbered section below is one milestone (1–13). Milestones 14–19 are sections 1–6 of `add-transactional-outbox/tasks.md`.
+
 ## 1. Solution scaffolding
 
 - [x] 1.1 Create `DynamicApiIntegration.sln` with the `src/` and `tests/` projects from the plan's §2 layout; verify with `dotnet build` that the solution builds

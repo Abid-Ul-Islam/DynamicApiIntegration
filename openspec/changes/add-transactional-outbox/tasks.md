@@ -2,6 +2,8 @@
 
 Prerequisite: `add-dynamic-api-integration-library` is implemented.
 
+Milestones: each numbered section below is one milestone, continuing the numbering of `add-dynamic-api-integration-library` (milestones 1–13). Section 1 is milestone 14, section 2 is milestone 15, and so on to section 6, milestone 19.
+
 ## 1. Models and contracts
 
 - [ ] 1.1 Add the `OutboxMessage` and `OutboxDelivery` models, the status enums, `IApiEventOutbox`, `IOutboxStore` (enqueue, claim, expand, complete, schedule, dead-letter, requeue, purge) and `IOutboxDeliveryPublisher`; verify that they compile and that unit tests cover the default option values
