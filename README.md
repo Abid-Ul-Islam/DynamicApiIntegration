@@ -438,7 +438,8 @@ attempt of a delivery, across retries and restarts, sends the same `Idempotency-
 (`{your key or the message id}:{trigger id}`), so partners that honour it apply the call once.
 
 **Several workers.** Every instance of your app runs a worker; they share the work safely. A worker leases each
-delivery it takes for `LeaseDuration` (10 min). Start-up fails if the lease is not longer than one execution can take
+new message (to turn it into deliveries) and each delivery it takes for `LeaseDuration` (10 min); the others skip
+them meanwhile. Start-up fails if the lease is not longer than one execution can take
 (the execution budget, `Resilience.ExecutionBudget` or `MaxExecutionBudget`, plus `Hooks.HandlerTimeout`, plus 30 s),
 because another worker could otherwise send a slow delivery a second time. If a worker crashes, its deliveries are
 retried once their lease expires. Start-up also rejects outbox settings that cannot work, such as a zero

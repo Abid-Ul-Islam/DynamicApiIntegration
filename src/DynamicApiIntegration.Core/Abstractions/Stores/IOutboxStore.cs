@@ -26,10 +26,16 @@ public interface IOutboxStore
     /// <param name="cancellationToken">Cancels the enqueue.</param>
     Task EnqueueAsync(OutboxMessage message, CancellationToken cancellationToken = default);
 
-    /// <summary>Gets messages still waiting for expansion, oldest (lowest sequence) first.</summary>
-    /// <param name="maxCount">The most messages to return.</param>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    Task<IReadOnlyList<OutboxMessage>> GetPendingMessagesAsync(int maxCount, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Claims messages waiting for expansion, oldest (lowest sequence) first, by setting their
+    /// <see cref="OutboxMessage.ExpansionLeaseExpiresAtUtc"/>. Messages another worker holds under an unexpired lease
+    /// are skipped; a message is returned to at most one caller per lease.
+    /// </summary>
+    /// <param name="maxCount">The most messages to claim.</param>
+    /// <param name="nowUtc">The current time, in UTC.</param>
+    /// <param name="leaseDuration">How long the claim holds.</param>
+    /// <param name="cancellationToken">Cancels the claim.</param>
+    Task<IReadOnlyList<OutboxMessage>> ClaimPendingMessagesAsync(int maxCount, DateTimeOffset nowUtc, TimeSpan leaseDuration, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Writes a message's deliveries and marks it expanded, in one transaction, only if the message is still

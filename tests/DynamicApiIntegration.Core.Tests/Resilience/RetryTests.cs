@@ -154,6 +154,24 @@ public class RetryTests
     }
 
     [Fact]
+    public async Task Backoff_that_overruns_the_budget_stops_with_timeout()
+    {
+        using var h = new ResilienceHarness(new ScriptedHandler(503), new ResilienceOptions { ExecutionBudget = TimeSpan.FromSeconds(5), CircuitBreaker = { Enabled = false } });
+        h.Executor.Delay = (d, _) =>
+        {
+            h.Time.Advance(d + TimeSpan.FromSeconds(4)); // a timer firing late: 2 s planned, 6 s taken
+            return Task.CompletedTask;
+        };
+
+        var result = await h.Run(Get(retries: 3, delayMs: 2000, strategy: BackoffStrategy.Constant));
+
+        Assert.Equal(1, result.AttemptCount);
+        Assert.Equal(ErrorCategory.Timeout, result.ErrorCategory);
+        Assert.Equal(503, result.LastAttempt!.StatusCode);
+        Assert.Contains("ran out before the next attempt", result.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Default_budget_is_attempt_timeout_times_attempts()
     {
         using var h = new ResilienceHarness(new ScriptedHandler(503));

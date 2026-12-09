@@ -14,6 +14,7 @@ public sealed class DynamicApiConfigurationCache : IDynamicApiConfigurationCache
     private readonly ConfigurationCacheOptions _options;
     private readonly TimeProvider _timeProvider;
     private long _generation;
+    private long _nextSweepTicks; // no entry expires before this, so a full cache is not swept again until then
 
     /// <summary>Creates the cache.</summary>
     /// <param name="options">Cache options.</param>
@@ -106,14 +107,26 @@ public sealed class DynamicApiConfigurationCache : IDynamicApiConfigurationCache
         }
 
         var now = _timeProvider.GetUtcNow();
+        if (now.UtcTicks < Interlocked.Read(ref _nextSweepTicks))
+        {
+            return false;
+        }
+
+        var earliest = DateTimeOffset.MaxValue;
         foreach (var pair in _entries)
         {
             if (pair.Value.ExpiresAt <= now)
             {
                 _entries.TryRemove(pair);
             }
+            else if (pair.Value.ExpiresAt < earliest)
+            {
+                earliest = pair.Value.ExpiresAt;
+            }
         }
 
+        // Entries added later expire later (one time-to-live for all), so nothing can be freed before `earliest`.
+        Interlocked.Exchange(ref _nextSweepTicks, earliest.UtcTicks);
         return _entries.Count < _options.MaxEntries;
     }
 

@@ -211,5 +211,12 @@ public class ConfigurationCacheTests
 
         Assert.True((await cached.GetByNameAsync(TenantScope.Shared, "Stripe"))!.IsActive);
         Assert.False((await cached.GetByNameAsync(TenantScope.Shared, "Adyen"))!.IsActive);
+
+        // Once the cached entry expires, the room it held is used again.
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await cached.GetByNameAsync(TenantScope.Shared, "Adyen");
+        adyen.IsActive = true;
+        _inner.Save(adyen);
+        Assert.False((await cached.GetByNameAsync(TenantScope.Shared, "Adyen"))!.IsActive);
     }
 }

@@ -58,17 +58,22 @@ public sealed class InMemoryOutboxStore : IOutboxStore
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<OutboxMessage>> GetPendingMessagesAsync(int maxCount, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<OutboxMessage>> ClaimPendingMessagesAsync(int maxCount, DateTimeOffset nowUtc, TimeSpan leaseDuration, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
         {
-            IReadOnlyList<OutboxMessage> result = _messages.Values
-                .Where(m => m.Status == OutboxMessageStatus.Pending)
+            var claimed = _messages.Values
+                .Where(m => m.Status == OutboxMessageStatus.Pending && (m.ExpansionLeaseExpiresAtUtc is null || m.ExpansionLeaseExpiresAtUtc <= nowUtc))
                 .OrderBy(m => m.Sequence)
                 .Take(maxCount)
-                .Select(Copy)
                 .ToList();
+            foreach (var message in claimed)
+            {
+                message.ExpansionLeaseExpiresAtUtc = nowUtc + leaseDuration;
+            }
+
+            IReadOnlyList<OutboxMessage> result = claimed.Select(Copy).ToList();
             return Task.FromResult(result);
         }
     }
@@ -352,6 +357,7 @@ public sealed class InMemoryOutboxStore : IOutboxStore
         Status = m.Status,
         EnqueuedAtUtc = m.EnqueuedAtUtc,
         ExpandedAtUtc = m.ExpandedAtUtc,
+        ExpansionLeaseExpiresAtUtc = m.ExpansionLeaseExpiresAtUtc,
         CompletedAtUtc = m.CompletedAtUtc,
     };
 

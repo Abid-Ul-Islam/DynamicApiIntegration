@@ -87,12 +87,26 @@ public abstract class OutboxStoreContractTests
         await EnqueueAndCommitAsync(store, first);
         await EnqueueAndCommitAsync(store, second);
 
-        var pending = await store.GetPendingMessagesAsync(10);
+        Assert.Equal([first.Id], (await store.ClaimPendingMessagesAsync(1, T0, Lease)).Select(m => m.Id));
+        var pending = await store.ClaimPendingMessagesAsync(10, T0, Lease);
 
-        Assert.Equal([first.Id, second.Id], pending.Select(m => m.Id));
-        Assert.True(pending[0].Sequence < pending[1].Sequence);
-        Assert.All(pending, m => Assert.Equal(OutboxMessageStatus.Pending, m.Status));
-        Assert.Single(await store.GetPendingMessagesAsync(1));
+        Assert.Equal([second.Id], pending.Select(m => m.Id));
+        Assert.Equal(OutboxMessageStatus.Pending, pending[0].Status);
+        Assert.Equal(T0 + Lease, pending[0].ExpansionLeaseExpiresAtUtc);
+    }
+
+    [SkippableFact]
+    public async Task Claimed_message_is_skipped_by_other_workers_until_its_lease_expires()
+    {
+        var store = await CreateStoreAsync();
+        var message = Message();
+        await EnqueueAndCommitAsync(store, message);
+
+        var claims = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => store.ClaimPendingMessagesAsync(10, T0, Lease)));
+
+        Assert.Equal(1, claims.Sum(c => c.Count));
+        Assert.Empty(await store.ClaimPendingMessagesAsync(10, T0 + Lease - TimeSpan.FromSeconds(1), Lease));
+        Assert.Equal([message.Id], (await store.ClaimPendingMessagesAsync(10, T0 + Lease, Lease)).Select(m => m.Id)); // the claimer crashed
     }
 
     [SkippableFact]
@@ -107,7 +121,7 @@ public abstract class OutboxStoreContractTests
         Assert.Equal(OutboxMessageStatus.Expanded, snapshot.Message(message.Id).Status);
         Assert.Equal(T0, snapshot.Message(message.Id).ExpandedAtUtc);
         Assert.Equal(deliveries.Select(d => d.Id).Order(), snapshot.Deliveries.Select(d => d.Id).Order());
-        Assert.Empty(await store.GetPendingMessagesAsync(10));
+        Assert.Empty(await store.ClaimPendingMessagesAsync(10, T0, Lease));
     }
 
     [SkippableFact]

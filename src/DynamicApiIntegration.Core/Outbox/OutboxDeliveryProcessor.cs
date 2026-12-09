@@ -100,7 +100,7 @@ internal sealed partial class OutboxDeliveryProcessor
 
     private async Task<bool> ExpandPendingAsync(CancellationToken cancellationToken)
     {
-        var pending = await _services.Store.GetPendingMessagesAsync(Math.Max(1, _options.BatchSize), cancellationToken).ConfigureAwait(false);
+        var pending = await _services.Store.ClaimPendingMessagesAsync(Math.Max(1, _options.BatchSize), _time.GetUtcNow(), _options.LeaseDuration, cancellationToken).ConfigureAwait(false);
         foreach (var message in pending)
         {
             try

@@ -101,7 +101,7 @@ public abstract class EntityFrameworkOutboxStoreContractTests : OutboxStoreContr
         }
 
         Assert.Equal([kept.Id], (await ReadAsync(store)).Messages.Select(m => m.Id));
-        Assert.Equal([kept.Id], (await store.GetPendingMessagesAsync(10)).Select(m => m.Id));
+        Assert.Equal([kept.Id], (await store.ClaimPendingMessagesAsync(10, DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1))).Select(m => m.Id));
     }
 
     [SkippableFact]

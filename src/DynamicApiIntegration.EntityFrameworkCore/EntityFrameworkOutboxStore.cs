@@ -47,13 +47,23 @@ public sealed class EntityFrameworkOutboxStore<TContext> : IOutboxStore
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<OutboxMessage>> GetPendingMessagesAsync(int maxCount, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<OutboxMessage>> ClaimPendingMessagesAsync(int maxCount, DateTimeOffset nowUtc, TimeSpan leaseDuration, CancellationToken cancellationToken = default) =>
         UseAsync<IReadOnlyList<OutboxMessage>>(
-            async c => await c.Set<OutboxMessage>().AsNoTracking()
-                .Where(m => m.Status == OutboxMessageStatus.Pending)
-                .OrderBy(m => m.Sequence)
-                .Take(maxCount)
-                .ToListAsync(cancellationToken).ConfigureAwait(false),
+            async c =>
+            {
+                var candidates = await c.Set<OutboxMessage>()
+                    .Where(m => m.Status == OutboxMessageStatus.Pending && (m.ExpansionLeaseExpiresAtUtc == null || m.ExpansionLeaseExpiresAtUtc <= nowUtc))
+                    .OrderBy(m => m.Sequence)
+                    .Take(maxCount)
+                    .ToListAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var message in candidates)
+                {
+                    message.ExpansionLeaseExpiresAtUtc = nowUtc + leaseDuration;
+                }
+
+                // The lease column is a concurrency token: a message another worker claimed first is dropped.
+                return await SaveWinnersAsync(c, candidates, cancellationToken).ConfigureAwait(false);
+            },
             cancellationToken);
 
     /// <inheritdoc />

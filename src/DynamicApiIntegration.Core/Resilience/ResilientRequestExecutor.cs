@@ -94,10 +94,17 @@ public sealed class ResilientRequestExecutor
         var started = _time.GetTimestamp();
         var attempts = new List<AttemptSummary>();
         var delayBefore = TimeSpan.Zero;
+        AttemptOutcome? previous = null;
 
         for (var number = 1; ; number++)
         {
             var remaining = budget - _time.GetElapsedTime(started);
+            if (previous is not null && remaining <= TimeSpan.Zero)
+            {
+                // The wait before this retry ran past the budget (timers can fire late).
+                return Stop(attempts, previous, Models.ErrorCategory.Timeout, $"The execution budget ({budget.TotalSeconds:0.###} s) ran out before the next attempt.");
+            }
+
             var timeout = Min(attemptTimeout, remaining);
             var attemptStarted = _time.GetTimestamp();
             AttemptOutcome outcome;
@@ -134,6 +141,7 @@ public sealed class ResilientRequestExecutor
                 return new ResilientOutcome { IsSuccess = true, LastAttempt = outcome, Attempts = attempts };
             }
 
+            previous = outcome;
             var message = outcome.ErrorMessage ?? evaluation?.FailureReason;
             if (number > maxRetries || !RetryPolicy.IsRetryable(subscription, outcome, _options.DefaultRetryStatusCodes))
             {

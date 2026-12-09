@@ -209,10 +209,10 @@ public sealed class OutboxWorkerTests
 
         public int Failures => Volatile.Read(ref _failures);
 
-        public Task<IReadOnlyList<OutboxMessage>> GetPendingMessagesAsync(int maxCount, CancellationToken cancellationToken = default) =>
+        public Task<IReadOnlyList<OutboxMessage>> ClaimPendingMessagesAsync(int maxCount, DateTimeOffset nowUtc, TimeSpan leaseDuration, CancellationToken cancellationToken = default) =>
             Interlocked.Increment(ref _failures) == 1
                 ? throw new InvalidOperationException("database unavailable")
-                : inner.GetPendingMessagesAsync(maxCount, cancellationToken);
+                : inner.ClaimPendingMessagesAsync(maxCount, nowUtc, leaseDuration, cancellationToken);
 
         public Task EnqueueAsync(OutboxMessage message, CancellationToken cancellationToken = default) => inner.EnqueueAsync(message, cancellationToken);
 

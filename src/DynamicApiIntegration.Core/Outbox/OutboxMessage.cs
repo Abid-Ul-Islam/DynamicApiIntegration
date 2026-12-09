@@ -56,6 +56,12 @@ public sealed class OutboxMessage
     /// <summary>When its deliveries were written, in UTC.</summary>
     public DateTimeOffset? ExpandedAtUtc { get; set; }
 
+    /// <summary>
+    /// While <see cref="OutboxMessageStatus.Pending"/>: until when the worker that claimed the message for expansion
+    /// holds it. Other workers skip the message until then, so only one resolves its triggers.
+    /// </summary>
+    public DateTimeOffset? ExpansionLeaseExpiresAtUtc { get; set; }
+
     /// <summary>When the message became <see cref="OutboxMessageStatus.Completed"/>, in UTC. Cleanup reads it.</summary>
     public DateTimeOffset? CompletedAtUtc { get; set; }
 }

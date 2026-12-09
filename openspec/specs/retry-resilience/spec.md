@@ -55,6 +55,10 @@ Each execution SHALL have a total time budget covering all attempts and delays, 
 - **WHEN** the remaining budget is smaller than the next backoff delay
 - **THEN** retries stop, and the result fails with error category `Timeout`
 
+#### Scenario: Retry wait overruns the budget
+- **WHEN** the wait before a retry takes longer than planned and ends after the budget has run out
+- **THEN** no further attempt starts, and the result fails with error category `Timeout` and keeps the last attempt's outcome
+
 ### Requirement: Success-condition failures are not retried
 A response whose status is successful but whose body fails the subscription's success condition SHALL NOT be retried.
 

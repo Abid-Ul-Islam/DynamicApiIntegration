@@ -30,6 +30,7 @@ internal sealed class OutboxMessageConfiguration(ModelSettings settings) : IEnti
 
         // Expansion is conditional on the status the message was read with.
         builder.Property(m => m.Status).IsConcurrencyToken();
+        builder.Property(m => m.ExpansionLeaseExpiresAtUtc).IsConcurrencyToken();
         builder.HasIndex(m => new { m.Status, m.Sequence }).HasDatabaseName($"IX_{p}OutboxMessages_Status_Sequence");
         builder.HasIndex(m => new { m.TenantId, m.PartitionKey, m.Sequence }).HasDatabaseName($"IX_{p}OutboxMessages_TenantId_PartitionKey_Sequence");
     }

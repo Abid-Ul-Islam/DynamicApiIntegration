@@ -219,3 +219,6 @@ durable-event-delivery | Lease shorter than an execution | Outbox_lease_shorter_
 durable-event-delivery | Zero polling interval | Outbox_lease_shorter_than_an_execution_or_invalid_outbox_settings_fail_start
 outbound-request-safety | Metadata endpoint through NAT64 blocked | Internal_addresses_blocked_by_default
 execution-logging | Snake-case secret fields redacted | Field_names_containing_a_sensitive_fragment_redacted
+retry-resilience | Retry wait overruns the budget | Backoff_that_overruns_the_budget_stops_with_timeout
+durable-event-delivery | Concurrent claims | Claimed_message_is_skipped_by_other_workers_until_its_lease_expires
+durable-event-delivery | Claiming worker stops | Claimed_message_is_skipped_by_other_workers_until_its_lease_expires
