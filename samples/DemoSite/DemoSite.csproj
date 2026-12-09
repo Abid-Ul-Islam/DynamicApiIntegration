@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- A runnable playground for the library: not packed or published. See README.md here. -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>DemoSite</RootNamespace>
+    <!-- An app, not a library: there is no synchronization context to avoid. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DynamicApiIntegration.Core\DynamicApiIntegration.Core.csproj" />
+    <ProjectReference Include="..\..\src\DynamicApiIntegration.EntityFrameworkCore\DynamicApiIntegration.EntityFrameworkCore.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" VersionOverride="10.0.16" />
+  </ItemGroup>
+
+</Project>

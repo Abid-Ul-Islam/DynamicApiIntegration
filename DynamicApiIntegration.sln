@@ -17,6 +17,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DynamicApiIntegration.Entit
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DynamicApiIntegration.Testing", "tests\DynamicApiIntegration.Testing\DynamicApiIntegration.Testing.csproj", "{32C52D44-D576-4EEF-A97C-E0528501C029}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "samples", "samples", "{5D20AA90-6969-D8BD-9DCD-8634F4692FDA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DemoSite", "samples\DemoSite\DemoSite.csproj", "{F2921BDE-992E-428E-B710-4FD28B9268A2}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -87,6 +91,18 @@ Global
 		{32C52D44-D576-4EEF-A97C-E0528501C029}.Release|x64.Build.0 = Release|Any CPU
 		{32C52D44-D576-4EEF-A97C-E0528501C029}.Release|x86.ActiveCfg = Release|Any CPU
 		{32C52D44-D576-4EEF-A97C-E0528501C029}.Release|x86.Build.0 = Release|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Debug|x64.Build.0 = Debug|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Debug|x86.Build.0 = Debug|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Release|x64.ActiveCfg = Release|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Release|x64.Build.0 = Release|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Release|x86.ActiveCfg = Release|Any CPU
+		{F2921BDE-992E-428E-B710-4FD28B9268A2}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -97,5 +113,6 @@ Global
 		{B6C07B21-CFDC-4396-869D-349D40BE87B4} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{3EA6695F-A2B2-4B7A-8402-CC8CD3382A0B} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{32C52D44-D576-4EEF-A97C-E0528501C029} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{F2921BDE-992E-428E-B710-4FD28B9268A2} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 	EndGlobalSection
 EndGlobal

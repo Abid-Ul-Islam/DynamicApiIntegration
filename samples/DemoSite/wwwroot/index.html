@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DynamicApiIntegration demo</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%233b5bdb'/></svg>">
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#667085; --line:#e4e7ec; --ok:#12805c; --bad:#c4320a; --warn:#b54708; --accent:#3b5bdb; --soft:#eef2ff; --shadow:0 8px 30px rgba(16,24,40,.18); }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --card:#1a1f26; --ink:#e6e8eb; --muted:#98a2b3; --line:#2b323c; --ok:#3ccb8f; --bad:#ff7a59; --warn:#f5b04c; --accent:#7c93ff; --soft:#232b3b; --shadow:0 8px 30px rgba(0,0,0,.5); } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 24px 0; border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; z-index:5; }
+  .top { display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header p { margin:0; color:var(--muted); }
+  nav { display:flex; gap:4px; margin-top:10px; flex-wrap:wrap; }
+  nav button { background:none; color:var(--muted); border:none; border-bottom:2px solid transparent; border-radius:0; padding:8px 12px; font-weight:600; }
+  nav button:hover { color:var(--ink); }
+  nav button.active { color:var(--accent); border-bottom-color:var(--accent); }
+  main { padding:16px 24px 40px; max-width:1400px; margin:0 auto; }
+  .tab { display:none; flex-direction:column; gap:16px; } .tab.active { display:flex; }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(460px, 1fr)); gap:16px; align-items:start; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; min-width:0; }
+  .head { display:flex; align-items:center; gap:8px; margin-bottom:4px; } .head h2 { flex:1; }
+  h2 { font-size:15px; margin:0; } h3 { font-size:12px; margin:16px 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .hint { color:var(--muted); margin:2px 0 10px; font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px 12px; }
+  .grid .full { grid-column:1 / -1; }
+  label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--muted); font-weight:600; }
+  label.check { flex-direction:row; align-items:center; gap:6px; color:var(--ink); font-weight:400; font-size:13px; }
+  label small { font-size:11px; font-weight:400; }
+  input, select, textarea, button { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); }
+  input:focus, select:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  textarea { font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; min-height:70px; resize:vertical; }
+  button { cursor:pointer; background:var(--accent); color:#fff; border-color:transparent; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.secondary { background:transparent; color:var(--ink); border-color:var(--line); font-weight:400; }
+  button.danger { background:transparent; color:var(--bad); border-color:var(--line); font-weight:400; }
+  button.small { padding:3px 10px; font-size:12px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; white-space:nowrap; }
+  td.actions { white-space:nowrap; text-align:right; width:1%; }
+  tr.editing td { background:var(--soft); }
+  .ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; } .warn { color:var(--warn); font-weight:600; }
+  .muted { color:var(--muted); }
+  code, pre { font:12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  td code { word-break:break-all; }
+  pre { white-space:pre-wrap; word-break:break-all; margin:6px 0 0; background:var(--bg); padding:8px 10px; border-radius:6px; max-height:320px; overflow:auto; }
+  details summary { cursor:pointer; color:var(--accent); white-space:nowrap; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; border:1px solid var(--line); font-size:12px; white-space:nowrap; }
+  .stats { display:flex; gap:28px; margin:8px 0 4px; }
+  .stats div { font-size:12px; color:var(--muted); } .stats b { display:block; font-size:22px; color:var(--ink); }
+  .msgs div { margin-top:6px; font-size:13px; }
+  .empty { color:var(--muted); font-style:italic; margin:6px 0; }
+  .steps { margin:0; padding-left:18px; color:var(--muted); font-size:13px; } .steps li { margin:4px 0; }
+  .result { margin-top:12px; }
+  .banner { padding:8px 12px; border-radius:8px; margin-bottom:8px; font-weight:600; }
+  .banner.ok { background:color-mix(in srgb, var(--ok) 14%, transparent); }
+  .banner.bad { background:color-mix(in srgb, var(--bad) 14%, transparent); }
+
+  /* editor side panel */
+  #backdrop { position:fixed; inset:0; background:rgba(0,0,0,.35); display:none; z-index:10; }
+  #drawer { position:fixed; top:0; right:0; bottom:0; width:min(620px, 100vw); background:var(--card); box-shadow:var(--shadow); z-index:11;
+            display:flex; flex-direction:column; transform:translateX(105%); transition:transform .18s ease; }
+  #drawer.open { transform:none; } body.drawer-open #backdrop { display:block; }
+  #drawer .dhead { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px; }
+  #drawer .dhead h2 { flex:1; font-size:16px; }
+  #drawer .dbody { padding:4px 18px 18px; overflow:auto; flex:1; }
+  #drawer .dfoot { padding:12px 18px; border-top:1px solid var(--line); }
+
+  #toast { position:fixed; top:14px; left:50%; transform:translateX(-50%); pointer-events:none; background:var(--ink); color:var(--card); padding:9px 16px; border-radius:8px;
+           font-weight:600; box-shadow:var(--shadow); z-index:20; display:none; max-width:80vw; }
+  #toast.bad { background:var(--bad); color:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>DynamicApiIntegration demo</h1>
+    <p>Configure integrations, run them, and watch what happens.</p>
+    <span style="flex:1"></span>
+    <button class="secondary" onclick="resetAll()" title="Deletes everything and restores the example configuration">Reset demo data</button>
+  </div>
+  <nav>
+    <button data-tab="configure" class="active">1 · Configure</button>
+    <button data-tab="run">2 · Run</button>
+    <button data-tab="monitor">3 · Monitor</button>
+    <button data-tab="partner">Test partner</button>
+    <button data-tab="shop">Shop example</button>
+  </nav>
+</header>
+
+<main>
+<!-- ================================================= CONFIGURE ================================================= -->
+<div class="tab active" id="tab-configure">
+  <section>
+    <h2>How it fits together</h2>
+    <ol class="steps" style="margin-top:6px">
+      <li><b>Endpoint</b>: a partner API (base URL, timeout, Live / Shadow / Off) and how to authenticate to it.</li>
+      <li><b>Subscription</b>: one operation on an endpoint: method, path, query and body templates with <code>{{Token}}</code> placeholders, retries, logging.</li>
+      <li><b>Trigger</b> (optional): runs a subscription when an event such as <code>Order.Created</code> is published, optionally only when a condition on the event's JSON matches.</li>
+    </ol>
+    <p class="hint" style="margin:8px 0 0">No real partner needed: use <code>http://localhost:5080/partner</code> as a base URL (see the Test partner tab). Secrets are references: <code>config:Demo:PartnerToken</code> or <code>env:MY_VAR</code>.</p>
+  </section>
+
+  <section>
+    <div class="head"><h2>Endpoints</h2><button class="small" onclick="openEditor('endpoint')">+ New endpoint</button></div>
+    <div class="scroll" id="endpointList"></div>
+  </section>
+  <section>
+    <div class="head"><h2>Subscriptions</h2><button class="small" onclick="openEditor('subscription')">+ New subscription</button></div>
+    <div class="scroll" id="subscriptionList"></div>
+  </section>
+  <section>
+    <div class="head"><h2>Triggers</h2><button class="small" onclick="openEditor('trigger')">+ New trigger</button></div>
+    <div class="scroll" id="triggerList"></div>
+  </section>
+</div>
+
+<!-- ===================================================== RUN ===================================================== -->
+<div class="tab" id="tab-run">
+  <div class="cols">
+    <section>
+      <h2>Execute a subscription</h2>
+      <p class="hint">Like application code calling <code>IApiExecutionEngine.ExecuteAsync</code>: runs one subscription now with the tokens you give.</p>
+      <div class="grid">
+        <label>Endpoint <select id="exEndpoint" onchange="fillSubscriptions()"></select></label>
+        <label>Subscription <select id="exSubscription" onchange="prefillTokens()"></select></label>
+        <label class="full">Tokens (JSON) <textarea id="exTokens" style="min-height:120px" spellcheck="false">{}</textarea><small>One entry per <code>{{placeholder}}</code> in the subscription, filled with example values: change them.</small></label>
+        <label>Sensitive tokens <input id="exSensitive" placeholder="e.g. CardToken"><small>Comma-separated; redacted in logs.</small></label>
+        <label>Idempotency key <input id="exKey" placeholder="optional"></label>
+        <label>Tenant <input id="exTenant" placeholder="none"></label>
+      </div>
+      <div class="row"><button id="exButton" onclick="runExecute()">Execute</button></div>
+      <div class="result" id="exResult"></div>
+    </section>
+
+    <section>
+      <h2>Publish an event</h2>
+      <p class="hint"><b>Publish now</b> runs the matching triggers in this request, at most once. <b>Enqueue in outbox</b> saves the event in a database transaction; a background worker delivers it at least once, with retries (see Monitor).</p>
+      <div class="grid">
+        <label>Event <select id="evPick" onchange="prefillEvent()"></select><small>Every event name that has a trigger.</small></label>
+        <label id="evOtherLabel" style="display:none">Event name <input id="evOther" placeholder="e.g. Invoice.Paid"></label>
+        <label>Tenant <input id="evTenant" placeholder="none"></label>
+        <div class="full hint" id="evRuns" style="margin:0"></div>
+        <label class="full">Payload (JSON) <textarea id="evPayload" style="min-height:110px" spellcheck="false">{}</textarea><small>Filled with example values for the fields the triggers read: their conditions and token mappings. Change them.</small></label>
+        <label class="full">Extra tokens (JSON) <textarea id="evTokens" spellcheck="false">{}</textarea><small>Tokens the subscriptions need that no token mapping takes from the payload.</small></label>
+        <label>Sensitive tokens <input id="evSensitive"></label>
+        <label>Partition key <input id="evPartition" placeholder="outbox only, optional"></label>
+        <label>Idempotency key <input id="evKey" placeholder="outbox only, optional"></label>
+        <label class="check" style="align-self:end"><input type="checkbox" id="evRollback"> Roll back the transaction</label>
+      </div>
+      <div class="row"><button id="pubButton" onclick="runEvent('publish')">Publish now</button><button id="enqButton" onclick="runEvent('enqueue')">Enqueue in outbox</button></div>
+      <div class="result" id="evResult"></div>
+    </section>
+  </div>
+</div>
+
+<!-- =================================================== MONITOR =================================================== -->
+<div class="tab" id="tab-monitor">
+  <section>
+    <div class="head"><h2>Outbox</h2>
+      <button class="small" onclick="outboxAction('requeue')">Requeue all dead letters</button>
+      <button class="small secondary" onclick="outboxAction('discard')">Discard all dead letters</button>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="scroll" id="outbox"></div>
+  </section>
+  <section>
+    <h2>Execution logs</h2>
+    <p class="hint">One record per execution, as the library stores it. Credentials, sensitive tokens and secret-looking fields are redacted.</p>
+    <div class="scroll" id="logs"></div>
+  </section>
+  <section>
+    <h2>Outcome handler calls</h2>
+    <p class="hint">Subscriptions whose outcome handler key is <code>Demo</code> report here.</p>
+    <div class="scroll" id="handlers"></div>
+  </section>
+</div>
+
+<!-- ================================================ TEST PARTNER ================================================ -->
+<div class="tab" id="tab-partner">
+  <div class="cols">
+    <section>
+      <h2>Test partner</h2>
+      <p class="hint">A fake API served by this app at <code>http://localhost:5080/partner</code>. Any path and method is accepted.</p>
+      <label style="max-width:360px">It answers
+        <select id="partnerMode" onchange="setPartnerMode(this.value)">
+          <option value="ok">200 / 201 OK</option>
+          <option value="fail-once">503 on the first call per path, then OK</option>
+          <option value="always-503">Always 503 (retryable)</option>
+          <option value="always-400">Always 400 (not retryable)</option>
+          <option value="slow">Too slow (waits 8 s)</option>
+        </select>
+      </label>
+      <h3>Things to try</h3>
+      <ol class="steps">
+        <li><b>Retries:</b> pick <i>503 on the first call</i>, then Execute <code>CreateOrder</code>: success after 2 attempts.</li>
+        <li><b>Dead letters:</b> pick <i>Always 503</i>, enqueue <code>Order.Created</code> in the outbox, and watch the deliveries retry then become dead letters (Monitor). Pick OK again and requeue.</li>
+        <li><b>No retry on 400:</b> pick <i>Always 400</i>: fails after one attempt.</li>
+        <li><b>Timeouts:</b> pick <i>Too slow</i>: each attempt times out after 3 s.</li>
+        <li><b>Shadow mode:</b> edit the endpoint to Shadow: the request is built and logged, but nothing arrives here.</li>
+        <li><b>Conditions:</b> publish <code>Order.Created</code> with total 50: the "total &gt; 100" trigger is skipped.</li>
+      </ol>
+    </section>
+    <section>
+      <h2>Requests received</h2>
+      <p class="hint">Exactly what arrived: the real credentials (resolved from their reference), the idempotency key, the body.</p>
+      <div class="scroll" id="partner"></div>
+    </section>
+  </div>
+</div>
+
+<!-- ================================================ SHOP EXAMPLE ================================================ -->
+<div class="tab" id="tab-shop">
+  <div class="cols">
+    <section>
+      <h2>Shop example</h2>
+      <p class="hint">An application using the example configuration: it saves an order and tells the partner, in one of the library's three ways. The outbox way saves the order and the event in one transaction.</p>
+      <div class="grid">
+        <label>Customer <input id="customer" value="alice"></label>
+        <label>Total <input id="total" type="number" value="150" step="0.01"></label>
+        <label>Send via
+          <select id="via"><option value="direct">Direct execute</option><option value="publish">Publish event</option><option value="outbox" selected>Outbox</option></select>
+        </label>
+        <label class="check" style="align-self:end"><input type="checkbox" id="rollback"> Roll back (outbox)</label>
+      </div>
+      <div class="row"><button id="orderButton" onclick="createOrder()">Create order</button></div>
+      <div class="result" id="orderResult"></div>
+    </section>
+    <section>
+      <h2>Orders in the shop database</h2>
+      <div class="scroll" id="orders"></div>
+    </section>
+  </div>
+</div>
+</main>
+
+<div id="backdrop"></div>
+<aside id="drawer" aria-hidden="true">
+  <div class="dhead"><h2 id="drawerTitle"></h2><button class="secondary small" onclick="closeEditor()">✕</button></div>
+  <div class="dbody" id="drawerBody"></div>
+  <div class="dfoot">
+    <div class="msgs" id="drawerMessages"></div>
+    <div class="row" style="margin-top:8px"><button id="saveButton" onclick="saveEditor()">Save</button><button class="secondary" onclick="closeEditor()">Cancel</button></div>
+  </div>
+</aside>
+<div id="toast"></div>
+
+<script>
+// ---------------------------------------------------------------- helpers
+const $ = id => document.getElementById(id);
+const esc = v => v == null ? '' : String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const time = v => v ? new Date(v).toLocaleTimeString() : '';
+const pretty = s => { if (s == null || s === '') return ''; try { return JSON.stringify(typeof s === 'string' ? JSON.parse(s) : s, null, 2); } catch { return s; } };
+const statusClass = s => ({Completed:'ok', Pending:'warn', Scheduled:'warn', InFlight:'warn', Expanded:'warn', DeadLettered:'bad', Discarded:'bad'})[s] || '';
+const list = s => (s || '').split(',').map(x => x.trim()).filter(Boolean);
+
+async function call(method, url, body) {
+  let r;
+  try { r = await fetch(url, { method, headers:{'Content-Type':'application/json'}, body: body === undefined ? undefined : JSON.stringify(body) }); }
+  catch { return { ok:false, data:{ errors:['The demo server is not reachable. Is it still running?'] } }; }
+  const text = await r.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { errors: [text] }; }
+  if (!r.ok && !Array.isArray(data.errors)) data = { errors: [data.title || data.detail || `The server answered HTTP ${r.status}.`] };
+  return { ok: r.ok, data };
+}
+
+let toastTimer;
+function toast(text, bad) {
+  const t = $('toast'); t.textContent = text; t.className = bad ? 'bad' : ''; t.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = 'none', bad ? 6000 : 2500);
+}
+
+function messages(data) {
+  return (data.errors || []).map(e => `<div class="bad">✗ ${esc(e)}</div>`).join('') + (data.warnings || []).map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('');
+}
+
+function table(rows, head, cells, rowClass) {
+  if (!rows.length) return '<p class="empty">Nothing yet.</p>';
+  return '<table><thead><tr>' + head.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>'
+    + rows.map(r => `<tr class="${rowClass ? rowClass(r) : ''}">` + cells(r).map(c => typeof c === 'object' && c ? `<td class="${c.cls}">${c.html}</td>` : `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+}
+
+async function busy(button, work) {
+  const b = $(button), label = b.textContent;
+  b.disabled = true; b.textContent = 'Working…';
+  try { await work(); } finally { b.disabled = false; b.textContent = label; }
+}
+
+// ---------------------------------------------------------------- tabs
+function showTab(name) {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
+  if (name === 'run') loadRunOptions();
+  history.replaceState(null, '', '#' + name);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ---------------------------------------------------------------- configuration
+let meta, config = { endpoints: [], subscriptions: [], triggers: [] }, editor = null;
+
+const opts = names => names.map(n => ({ value: n, label: n }));
+const forms = {
+  endpoint: () => [
+    { section: 'Endpoint' },
+    { key: 'endpoint.name', label: 'Name', required: true, help: 'Used to execute it; unique per tenant.' },
+    { key: 'endpoint.executionMode', label: 'Execution mode', type: 'select', options: opts(meta.executionModes), help: 'Shadow builds and logs the request but sends nothing.' },
+    { key: 'endpoint.baseUrl', label: 'Base URL', required: true, full: true, help: 'e.g. http://localhost:5080/partner or https://api.partner.com/v1' },
+    { key: 'endpoint.defaultTimeoutSeconds', label: 'Timeout (seconds)', type: 'number', required: true },
+    { key: 'endpoint.tenantId', label: 'Tenant', help: 'Leave empty for shared configuration.' },
+    { key: 'endpoint.isActive', label: 'Active', type: 'checkbox' },
+    { key: 'endpoint.description', label: 'Description', full: true },
+    { section: 'Authentication' },
+    { key: 'auth.authType', label: 'Type', type: 'select', options: opts(meta.authTypes) },
+    { key: 'auth.resolveSecretsViaResolver', label: 'Values are secret references (recommended)', type: 'checkbox', show: v => v.auth.authType !== 'None' },
+    { key: 'auth.bearerToken', label: 'Bearer token', full: true, show: v => v.auth.authType === 'Bearer', help: 'e.g. config:Demo:PartnerToken' },
+    { key: 'auth.username', label: 'Username', show: v => v.auth.authType === 'Basic' },
+    { key: 'auth.password', label: 'Password', show: v => v.auth.authType === 'Basic', help: 'e.g. env:PARTNER_PASSWORD' },
+    { key: 'auth.apiKeyName', label: 'Header / query parameter name', show: v => v.auth.authType?.startsWith('ApiKey'), help: 'e.g. X-Api-Key' },
+    { key: 'auth.apiKeyValue', label: 'API key', show: v => v.auth.authType?.startsWith('ApiKey'), help: 'e.g. config:Demo:PartnerToken' },
+    { key: 'auth.extraHeadersJson', label: 'Extra auth headers (JSON, optional)', type: 'textarea', full: true, help: '[{"name":"X-Account","value":"42"}]' },
+  ],
+  subscription: () => [
+    { section: 'Request' },
+    { key: 'endpointId', label: 'Endpoint', type: 'select', required: true, options: config.endpoints.map(e => ({ value: e.endpoint.id, label: e.endpoint.name })) },
+    { key: 'name', label: 'Name', required: true },
+    { key: 'httpMethod', label: 'Method', type: 'select', options: opts(meta.httpMethods) },
+    { key: 'relativePath', label: 'Path', required: true, help: 'e.g. /orders/{{OrderId}}' },
+    { key: 'queryTemplate', label: 'Query (optional)', full: true, help: 'e.g. status={{Status}}&page=1' },
+    { key: 'payloadTemplate', label: 'Body template (optional)', type: 'textarea', full: true, help: 'e.g. {"id":{{OrderId}},"name":"{{Customer}}"}: values are escaped for JSON. Not sent for GET/DELETE.' },
+    { key: 'contentType', label: 'Content type', required: true },
+    { key: 'outcomeHandlerKey', label: 'Outcome handler key', help: 'Demo: reports to the Monitor tab.' },
+    { key: 'extraHeadersJson', label: 'Extra headers (JSON, optional)', type: 'textarea', full: true, help: '[{"name":"X-Region","value":"{{Region}}"}]' },
+    { section: 'Behaviour' },
+    { key: 'executionMode', label: 'Execution mode', type: 'select', options: [{ value: '', label: 'Same as endpoint' }, ...opts(meta.executionModes)] },
+    { key: 'timeoutSeconds', label: 'Timeout (seconds)', type: 'number', help: "Empty: the endpoint's." },
+    { key: 'successStatusCodes', label: 'Success status codes', help: 'Empty: any 2xx. e.g. 200,201' },
+    { key: 'tenantId', label: 'Tenant', help: "Must match the endpoint's." },
+    { key: 'successConditionJson', label: 'Success condition on the response (JSON, optional)', type: 'textarea', full: true, help: '{"path":"status","op":"eq","value":"accepted"}' },
+    { key: 'isActive', label: 'Active', type: 'checkbox' },
+    { key: 'executeOutcomeHooksInShadowMode', label: 'Run outcome handlers in Shadow mode', type: 'checkbox' },
+    { section: 'Retries' },
+    { key: 'maxRetryCount', label: 'Max retries', type: 'number', help: 'Empty: the default.' },
+    { key: 'retryDelayMilliseconds', label: 'First retry delay (ms)', type: 'number', required: true },
+    { key: 'backoffStrategy', label: 'Backoff', type: 'select', options: opts(meta.backoffStrategies) },
+    { key: 'retryOnStatusCodes', label: 'Retry on status codes', help: 'Empty: 408,429,500,502,503,504' },
+    { key: 'useJitter', label: 'Add jitter', type: 'checkbox' },
+    { key: 'retryOnHttpRequestException', label: 'Retry network errors', type: 'checkbox' },
+    { key: 'retryOnTimeout', label: 'Retry timeouts', type: 'checkbox' },
+    { key: 'enableIdempotencyKey', label: 'Send an idempotency key (needed to retry POST/PATCH)', type: 'checkbox' },
+    { key: 'idempotencyHeaderName', label: 'Idempotency header', required: true, show: v => v.enableIdempotencyKey },
+    { section: 'Logging' },
+    { key: 'logRequestBody', label: 'Log request body', type: 'checkbox' },
+    { key: 'logResponseBody', label: 'Log response body', type: 'checkbox' },
+    { key: 'allowRawBodyLogging', label: 'Log non-JSON bodies (unredacted)', type: 'checkbox' },
+  ],
+  trigger: () => [
+    { key: 'eventName', label: 'Event name', required: true, help: 'e.g. Order.Created' },
+    { key: 'name', label: 'Name', required: true },
+    { key: 'subscriptionId', label: 'Runs subscription', type: 'select', required: true, full: true, options: config.subscriptions.map(s => ({ value: s.id, label: `${endpointName(s.endpointId)} › ${s.name}` })) },
+    { key: 'conditionExpressionJson', label: 'Condition (JSON, optional)', type: 'textarea', full: true, help: '{"path":"order.total","op":"gt","value":100}. Ops: eq neq in notIn gt gte lt lte contains exists; combine with {"and":[…]} or {"or":[…]}. Empty: always runs.' },
+    { key: 'tokenMappingsJson', label: 'Token mappings (JSON, optional)', type: 'textarea', full: true, help: '{"OrderId":"order.id"} copies payload fields into the subscription\'s {{tokens}}.' },
+    { key: 'executionOrder', label: 'Order', type: 'number', required: true, help: 'Lower runs first.' },
+    { key: 'tenantId', label: 'Tenant' },
+    { key: 'runInParallel', label: 'Run in parallel with triggers of the same order', type: 'checkbox' },
+    { key: 'isActive', label: 'Active', type: 'checkbox' },
+    { key: 'description', label: 'Description', full: true },
+  ],
+};
+
+const getPath = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
+const setPath = (o, path, v) => { const ks = path.split('.'); const last = ks.pop(); ks.reduce((x, k) => x[k] ??= {}, o)[last] = v; };
+const endpointName = id => config.endpoints.find(e => e.endpoint.id === id)?.endpoint.name ?? '?';
+const subscriptionName = id => config.subscriptions.find(s => s.id === id)?.name ?? '?';
+const recordId = (kind, v) => kind === 'endpoint' ? v.endpoint.id : v.id;
+
+function findRecord(kind, id) {
+  return kind === 'endpoint' ? config.endpoints.find(e => e.endpoint.id === id) : config[kind + 's'].find(x => x.id === id);
+}
+
+function openEditor(kind, id) {
+  if (kind === 'subscription' && !config.endpoints.length) return toast('Create an endpoint first.', true);
+  if (kind === 'trigger' && !config.subscriptions.length) return toast('Create a subscription first.', true);
+  const value = structuredClone(id ? findRecord(kind, id) : meta.defaults[kind]);
+  if (!id && kind === 'subscription') value.endpointId = config.endpoints[0].endpoint.id;
+  if (!id && kind === 'trigger') { value.subscriptionId = config.subscriptions[0].id; value.eventName = 'Order.Created'; }
+  editor = { kind, value, isNew: !id };
+
+  let html = '<div class="grid">';
+  for (const f of forms[kind]()) {
+    if (f.section) { html += `</div><h3>${f.section}</h3><div class="grid">`; continue; }
+    const v = getPath(value, f.key);
+    const attrs = `data-key="${f.key}" data-type="${f.type || 'text'}"`;
+    const cls = f.full ? 'full' : '';
+    if (f.type === 'checkbox') { html += `<label class="check ${cls}" data-for="${f.key}"><input type="checkbox" ${attrs} ${v ? 'checked' : ''}> ${f.label}</label>`; continue; }
+    let input;
+    if (f.type === 'select') input = `<select ${attrs}>` + f.options.map(o => `<option value="${esc(o.value)}" ${String(o.value) === String(v ?? '') ? 'selected' : ''}>${esc(o.label)}</option>`).join('') + '</select>';
+    else if (f.type === 'textarea') input = `<textarea ${attrs} spellcheck="false">${esc(v ?? '')}</textarea>`;
+    else input = `<input ${f.type === 'number' ? 'type="number"' : ''} ${attrs} value="${esc(v ?? '')}" spellcheck="false">`;
+    html += `<label class="${cls}" data-for="${f.key}">${f.label}${f.required ? ' *' : ''} ${input}${f.help ? `<small>${esc(f.help)}</small>` : ''}</label>`;
+  }
+  html += '</div>';
+
+  $('drawerTitle').textContent = `${editor.isNew ? 'New' : 'Edit'} ${kind}` + (editor.isNew ? '' : `: ${kind === 'endpoint' ? value.endpoint.name : value.name}`);
+  $('drawerBody').innerHTML = html;
+  $('drawerMessages').innerHTML = '';
+  applyVisibility();
+  document.body.classList.add('drawer-open');
+  $('drawer').classList.add('open');
+  $('drawer').setAttribute('aria-hidden', 'false');
+  $('drawerBody').scrollTop = 0;
+  setTimeout(() => $('drawerBody').querySelector('input:not([type=checkbox]), select, textarea')?.focus(), 200);
+  renderLists();
+}
+
+function closeEditor() {
+  editor = null;
+  document.body.classList.remove('drawer-open');
+  $('drawer').classList.remove('open');
+  $('drawer').setAttribute('aria-hidden', 'true');
+  renderLists();
+}
+
+function readEditor() {
+  $('drawerBody').querySelectorAll('[data-key]').forEach(el => {
+    let v = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.dataset.type === 'number') v = v.trim() === '' ? null : Number(v);
+    else if (typeof v === 'string' && v.trim() === '') v = null;
+    setPath(editor.value, el.dataset.key, v);
+  });
+  return editor.value;
+}
+
+// Shows or hides fields that depend on others (for example the auth fields), without rebuilding the form.
+function applyVisibility() {
+  if (!editor) return;
+  const value = readEditor();
+  for (const f of forms[editor.kind]()) {
+    if (!f.show) continue;
+    const el = $('drawerBody').querySelector(`[data-for="${f.key}"]`);
+    if (el) el.style.display = f.show(value) ? '' : 'none';
+  }
+}
+$('drawerBody').addEventListener('change', applyVisibility);
+$('drawerBody').addEventListener('input', () => $('drawerMessages').innerHTML = '');
+
+function checkRequired() {
+  return forms[editor.kind]()
+    .filter(f => f.required && (!f.show || f.show(editor.value)) && (getPath(editor.value, f.key) ?? '') === '')
+    .map(f => `${f.label} is required.`);
+}
+
+async function saveEditor() {
+  if (!editor) return;
+  const { kind } = editor;
+  const value = readEditor();
+  const missing = checkRequired();
+  if (missing.length) { $('drawerMessages').innerHTML = messages({ errors: missing }); return; }
+  await busy('saveButton', async () => {
+    const r = await call('POST', `/api/admin/${kind}s`, value);
+    if (!r.ok) { $('drawerMessages').innerHTML = messages(r.data); return; }
+    closeEditor();
+    await loadConfig();
+    toast(`Saved ${kind}${r.data.warnings?.length ? ' (warnings: ' + r.data.warnings.join('; ') + ')' : ''}. It applies from the next execution.`);
+  });
+}
+
+async function removeRecord(kind, id) {
+  const record = findRecord(kind, id);
+  const name = kind === 'endpoint' ? record.endpoint.name : record.name;
+  if (!confirm(`Delete ${kind} "${name}"?`)) return;
+  const r = await call('DELETE', `/api/admin/${kind}s/${id}`);
+  if (!r.ok) return toast((r.data.errors || []).join(' '), true);
+  await loadConfig();
+  toast(`Deleted ${kind} "${name}".`);
+}
+
+async function loadConfig() {
+  const [e, s, t] = await Promise.all(['endpoints', 'subscriptions', 'triggers'].map(k => fetch('/api/admin/' + k).then(r => r.json())));
+  config = { endpoints: e, subscriptions: s, triggers: t };
+  renderLists();
+  if ($('tab-run').classList.contains('active')) loadRunOptions();
+}
+
+function actions(kind, id) {
+  return { cls: 'actions', html: `<button class="small secondary" onclick="openEditor('${kind}','${id}')">Edit</button> <button class="small danger" onclick="removeRecord('${kind}','${id}')">Delete</button>` };
+}
+
+function renderLists() {
+  const mode = m => `<span class="pill">${m ?? "endpoint's"}</span>`;
+  const active = a => a ? '' : ' <span class="warn">inactive</span>';
+  const isEditing = (kind, id) => editor && editor.kind === kind && !editor.isNew && recordId(kind, editor.value) === id ? 'editing' : '';
+  $('endpointList').innerHTML = table(config.endpoints, ['Name', 'Base URL', 'Mode', 'Auth', 'Subscriptions', ''], x => [
+    `<b>${esc(x.endpoint.name)}</b>` + active(x.endpoint.isActive) + (x.endpoint.tenantId ? `<br><small class="muted">tenant ${esc(x.endpoint.tenantId)}</small>` : ''),
+    `<code>${esc(x.endpoint.baseUrl)}</code>`, mode(x.endpoint.executionMode), esc(x.auth?.authType ?? 'None'),
+    config.subscriptions.filter(s => s.endpointId === x.endpoint.id).length,
+    actions('endpoint', x.endpoint.id),
+  ], x => isEditing('endpoint', x.endpoint.id));
+  $('subscriptionList').innerHTML = table(config.subscriptions, ['Name', 'Endpoint', 'Request', 'Mode', 'Retries', ''], s => [
+    `<b>${esc(s.name)}</b>` + active(s.isActive), esc(endpointName(s.endpointId)),
+    `<span class="pill">${esc(s.httpMethod.toUpperCase())}</span> <code>${esc(s.relativePath)}${s.queryTemplate ? '?' + esc(s.queryTemplate) : ''}</code>`,
+    mode(s.executionMode), s.maxRetryCount ?? 'default', actions('subscription', s.id),
+  ], s => isEditing('subscription', s.id));
+  $('triggerList').innerHTML = table(config.triggers, ['Event', 'Name', 'Runs', 'Condition', ''], t => [
+    `<code>${esc(t.eventName)}</code>`, `<b>${esc(t.name)}</b>` + active(t.isActive), esc(subscriptionName(t.subscriptionId)),
+    t.conditionExpressionJson ? `<code>${esc(t.conditionExpressionJson)}</code>` : '<span class="muted">always</span>',
+    actions('trigger', t.id),
+  ], t => isEditing('trigger', t.id));
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && editor) closeEditor(); });
+$('backdrop').onclick = () => { if (confirm('Close the editor without saving?')) closeEditor(); };
+
+// ---------------------------------------------------------------- run
+function loadRunOptions() {
+  const ex = $('exEndpoint'), current = ex.value;
+  ex.innerHTML = config.endpoints.map(e => `<option>${esc(e.endpoint.name)}</option>`).join('');
+  if ([...ex.options].some(o => o.value === current)) ex.value = current;
+  fillSubscriptions();
+  const pick = $('evPick'), chosen = pick.value, filled = pick.options.length > 0;
+  const names = [...new Set(config.triggers.map(t => t.eventName))].sort();
+  pick.innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)} (${config.triggers.filter(t => t.eventName === n).length} trigger(s))</option>`).join('')
+    + '<option value="">Other: type a name…</option>';
+  pick.value = names.includes(chosen) || (filled && chosen === '') ? chosen : (names[0] ?? '');
+  prefillEvent(filled && chosen === pick.value);
+}
+
+const eventName = () => $('evPick').value || $('evOther').value.trim();
+
+// Builds an example payload and extra tokens from the chosen event's triggers, and lists what will run.
+function prefillEvent(keepEdits) {
+  const name = $('evPick').value;
+  $('evOtherLabel').style.display = name ? 'none' : '';
+  const triggers = config.triggers.filter(t => t.eventName === name);
+  $('evRuns').innerHTML = !name ? 'Publishing an event that no trigger listens for does nothing; that is a valid test too.'
+    : 'Runs: ' + triggers.map(t => `<b>${esc(t.name)}</b> → ${esc(subscriptionName(t.subscriptionId))}`
+      + (t.conditionExpressionJson ? ` <span class="muted">if ${esc(t.conditionExpressionJson)}</span>` : '')
+      + (t.isActive ? '' : ' <span class="warn">(inactive)</span>')).join('; ');
+  if (keepEdits) return;
+
+  const payload = {}, tokens = {};
+  const put = (path, v) => { const ks = path.replace(/^\$\.?/, '').split('.'); const last = ks.pop(); ks.reduce((o, k) => o[k] = typeof o[k] === 'object' && o[k] ? o[k] : {}, payload)[last] ??= v; };
+  const conditionPaths = node => !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(conditionPaths)
+    : [...(typeof node.path === 'string' ? [[node.path, node]] : []), ...Object.values(node).flatMap(conditionPaths)];
+  for (const t of triggers) {
+    let mappings = {};
+    try { mappings = JSON.parse(t.tokenMappingsJson || '{}'); } catch {}
+    for (const [token, path] of Object.entries(mappings)) put(path, exampleValue(token));
+    try {
+      for (const [path, c] of conditionPaths(JSON.parse(t.conditionExpressionJson || 'null')))
+        put(path, c.op === 'gt' ? c.value + 50 : c.op === 'gte' || c.op === 'eq' ? c.value : exampleValue(path.split('.').pop()));
+    } catch {}
+    const s = config.subscriptions.find(x => x.id === t.subscriptionId);
+    for (const n of s ? subscriptionTokens(s) : []) if (!(n in mappings)) tokens[n] = exampleValue(n);
+  }
+  $('evPayload').value = JSON.stringify(payload, null, 2);
+  $('evTokens').value = JSON.stringify(tokens, null, 2);
+  $('evSensitive').value = Object.keys(tokens).filter(n => /card|token|secret|password/i.test(n)).join(', ');
+}
+
+const subscriptionTokens = s => [...new Set([...[s.relativePath, s.queryTemplate, s.payloadTemplate, s.extraHeadersJson].join(' ')
+  .matchAll(/\{\{\s*([A-Za-z_][\w.]*)/g)].map(m => m[1].split('.')[0]))];
+
+function fillSubscriptions() {
+  const endpoint = config.endpoints.find(e => e.endpoint.name === $('exEndpoint').value);
+  const sel = $('exSubscription'), current = sel.value;
+  sel.innerHTML = config.subscriptions.filter(s => s.endpointId === endpoint?.endpoint.id).map(s => `<option>${esc(s.name)}</option>`).join('');
+  if ([...sel.options].some(o => o.value === current)) sel.value = current;
+  prefillTokens();
+}
+
+function exampleValue(name) {
+  if (/id$/i.test(name)) return 1001;
+  if (/(total|amount|price|qty|quantity|count)/i.test(name)) return 150;
+  if (/date/i.test(name)) return new Date().toISOString().slice(0, 10);
+  if (/token|card/i.test(name)) return 'tok_4242_demo';
+  return 'example';
+}
+
+function prefillTokens() {
+  const s = config.subscriptions.find(x => x.name === $('exSubscription').value && endpointName(x.endpointId) === $('exEndpoint').value);
+  if (!s) { $('exTokens').value = '{}'; return; }
+  const names = subscriptionTokens(s);
+  let existing = {};
+  try { existing = JSON.parse($('exTokens').value || '{}'); } catch {}
+  $('exTokens').value = JSON.stringify(Object.fromEntries(names.map(n => [n, existing[n] ?? exampleValue(n)])), null, 2);
+  const secret = names.filter(n => /card|token|secret|password/i.test(n));
+  if (secret.length && !$('exSensitive').value) $('exSensitive').value = secret.join(', ');
+}
+
+function parseJson(text, what) {
+  try { return JSON.parse(text || '{}'); } catch (e) { throw new Error(`${what} is not valid JSON: ${e.message}`); }
+}
+
+async function runExecute() {
+  if (!$('exSubscription').value) { $('exResult').innerHTML = messages({ errors: ['Create a subscription first (Configure tab).'] }); return; }
+  await busy('exButton', async () => {
+    try {
+      const r = await call('POST', '/api/run/execute', {
+        endpointName: $('exEndpoint').value, subscriptionName: $('exSubscription').value, tenantId: $('exTenant').value,
+        tokens: parseJson($('exTokens').value, 'Tokens'), sensitiveTokens: list($('exSensitive').value), idempotencyKey: $('exKey').value,
+      });
+      $('exResult').innerHTML = resultView(r);
+    } catch (e) { $('exResult').innerHTML = messages({ errors: [e.message] }); }
+  });
+}
+
+async function runEvent(kind) {
+  await busy(kind === 'publish' ? 'pubButton' : 'enqButton', async () => {
+    try {
+      if (!eventName()) throw new Error('Type an event name.');
+      parseJson($('evPayload').value, 'Payload');
+      const r = await call('POST', '/api/run/' + kind, {
+        eventName: eventName(), payload: $('evPayload').value, tenantId: $('evTenant').value,
+        partitionKey: $('evPartition').value, idempotencyKey: $('evKey').value,
+        tokens: parseJson($('evTokens').value, 'Extra tokens'), sensitiveTokens: list($('evSensitive').value), rollback: $('evRollback').checked,
+      });
+      $('evResult').innerHTML = resultView(r, kind);
+    } catch (e) { $('evResult').innerHTML = messages({ errors: [e.message] }); }
+  });
+}
+
+function resultView(r, kind) {
+  if (!r.ok) return messages(r.data);
+  const d = r.data;
+  let banner = '';
+  if ('isSuccess' in d) {
+    banner = d.isSuccess
+      ? `<div class="banner ok">✓ Success · ${esc(d.mode)}${d.statusCode ? ' · HTTP ' + d.statusCode : ''} · ${d.attemptCount} attempt(s) · ${d.durationMs} ms</div>`
+      : `<div class="banner bad">✗ ${esc(d.error)}${d.statusCode ? ' · HTTP ' + d.statusCode : ''} · ${d.attemptCount} attempt(s)<br><small>${esc(d.errorMessage)}</small></div>`;
+  } else if (Array.isArray(d.executions)) {
+    const failed = d.executions.filter(e => !e.result.isSuccess).length + d.errors.length;
+    banner = d.matched.length || d.skipped.length
+      ? `<div class="banner ${failed ? 'bad' : 'ok'}">${d.executions.length} trigger(s) ran, ${failed} failed, ${d.skipped.length} skipped</div>`
+      : `<div class="banner bad">No trigger is configured for this event name.</div>`;
+  } else if (d.note) {
+    banner = `<div class="banner ok">${esc(d.note)}${d.messageId ? ' <a href="#monitor" onclick="showTab(\'monitor\');return false">Open Monitor →</a>' : ''}</div>`;
+  }
+  return banner + `<details><summary>Full response</summary><pre>${esc(pretty(d))}</pre></details>`;
+}
+
+// ---------------------------------------------------------------- monitor, partner, shop (polled)
+const lastRendered = {};
+const openDetails = new Set();
+document.addEventListener('toggle', e => {
+  const key = e.target.dataset?.key;
+  if (key) e.target.open ? openDetails.add(key) : openDetails.delete(key);
+}, true);
+const detailsOpen = key => openDetails.has(key) ? 'open' : '';
+
+// Re-renders a region only when its data changed, so open sections and scroll positions survive the polling.
+function renderIfChanged(id, data, render) {
+  const json = JSON.stringify(data);
+  if (lastRendered[id] === json) return;
+  lastRendered[id] = json;
+  $(id).innerHTML = render(data);
+}
+
+async function refresh() {
+  let s;
+  try { s = await (await fetch('/api/state')).json(); } catch { return; }
+  if (document.activeElement !== $('partnerMode')) $('partnerMode').value = s.partnerMode;
+
+  renderIfChanged('stats', s.statistics, st =>
+    `<div><b>${st.pendingMessages}</b>pending messages</div><div><b class="${st.deadLetteredDeliveries ? 'bad' : ''}">${st.deadLetteredDeliveries}</b>dead letters</div><div><b class="${st.blockedPartitions ? 'bad' : ''}">${st.blockedPartitions}</b>blocked partitions</div>`);
+
+  renderIfChanged('outbox', s.outbox, rows => table(rows, ['#', 'Message', 'Partition', 'Deliveries (one per matched trigger)', 'Stored tokens'], m => [
+    m.sequence,
+    `<span class="${statusClass(m.status)}">${m.status}</span><br><small class="muted">${time(m.enqueuedAtUtc)}</small>`,
+    esc(m.partitionKey ?? '—'),
+    m.deliveries.length ? m.deliveries.map(d => `<div style="margin-bottom:6px"><b>${esc(d.trigger)}</b> <span class="${statusClass(d.status)}">${d.status}</span> <span class="muted">· ${d.attemptCount} attempt(s)`
+      + (d.nextAttemptAtUtc && d.status === 'Scheduled' ? ` · retry at ${time(d.nextAttemptAtUtc)}` : '') + '</span>'
+      + (d.status === 'DeadLettered' ? ` <button class="small" onclick="outboxAction('requeue','${d.id}')">Requeue</button> <button class="small secondary" onclick="outboxAction('discard','${d.id}')">Discard</button>` : '')
+      + (d.lastError ? `<br><small class="bad">${esc(d.lastError)}</small>` : '') + '</div>').join('')
+      : `<span class="muted">${m.status === 'Completed' ? 'no trigger matched' : 'waiting for the worker…'}</span>`,
+    `<details data-key="tok-${m.id}" ${detailsOpen('tok-' + m.id)}><summary>show</summary><pre>${esc(pretty(m.tokensJson))}</pre><small class="muted">Sensitive values are encrypted.</small></details>`,
+  ]));
+
+  renderIfChanged('partner', s.partnerRequests, rows => table(rows, ['Time', 'Request', 'Answer', ''], r => [
+    time(r.atUtc), `<span class="pill">${esc(r.method)}</span> <code>${esc(r.path)}</code>`,
+    r.status ? `<span class="${r.status < 400 ? 'ok' : 'bad'}">${r.status}</span>` : '<span class="warn">too slow</span>',
+    `<details data-key="req-${r.id}" ${detailsOpen('req-' + r.id)}><summary>headers &amp; body</summary><pre>${esc(r.headers)}${r.body ? '\n\n' + esc(pretty(r.body)) : ''}</pre></details>`,
+  ]));
+
+  renderIfChanged('handlers', s.handlerEvents, rows => table(rows, ['Time', 'Outcome', 'Subscription', 'Details'], h => [
+    time(h.atUtc), `<span class="${h.outcome === 'success' ? 'ok' : 'bad'}">${h.outcome}</span>`, esc(h.subscription) + (h.event ? `<br><small class="muted">${esc(h.event)}</small>` : ''),
+    (h.status ? `HTTP ${h.status} ` : '') + esc(h.error ?? ''),
+  ]));
+
+  renderIfChanged('logs', s.logs, rows => table(rows, ['Time', 'Subscription', 'Mode', 'Request', 'Result', ''], l => [
+    time(l.executedAtUtc), `<b>${esc(l.subscriptionName)}</b>` + (l.triggerEventName ? `<br><small class="muted">${esc(l.triggerEventName)}</small>` : ''),
+    `<span class="pill">${l.mode}</span>`,
+    `<span class="pill">${esc(l.httpMethod)}</span> <code>${esc(l.resolvedUrl)}</code>`,
+    `<span class="${l.isSuccess ? 'ok' : 'bad'}">${l.isSuccess ? 'success' : esc(l.error)}</span> ${l.responseStatusCode ?? ''}<br><small class="muted">${l.attemptCount} attempt(s), ${l.durationMs} ms</small>` + (l.errorMessage ? `<br><small>${esc(l.errorMessage)}</small>` : ''),
+    `<details data-key="log-${l.id}" ${detailsOpen('log-' + l.id)}><summary>stored record</summary><pre>Request headers:\n${esc(pretty(l.requestHeadersJson)) || '—'}\n\nRequest body:\n${esc(pretty(l.requestBody)) || '—'}\n\nResponse body:\n${esc(pretty(l.responseBody)) || '—'}</pre></details>`,
+  ]));
+
+  renderIfChanged('orders', s.orders, rows => table(rows, ['Id', 'Customer', 'Total', 'Sent via'], o => [o.id, esc(o.customer), o.total, o.via]));
+}
+
+async function outboxAction(action, deliveryId) {
+  const r = await call('POST', `/api/outbox/${action}`, deliveryId ? { deliveryId } : {});
+  toast(r.ok ? `${action === 'requeue' ? 'Requeued' : 'Discarded'} ${r.data.count} deliver${r.data.count === 1 ? 'y' : 'ies'}.` : (r.data.errors || []).join(' '), !r.ok);
+  refresh();
+}
+
+async function setPartnerMode(mode) {
+  await call('POST', '/api/partner-mode', { mode });
+  toast(`The test partner now answers: ${$('partnerMode').selectedOptions[0].text}`);
+}
+
+async function createOrder() {
+  await busy('orderButton', async () => {
+    const r = await call('POST', '/api/orders', { customer: $('customer').value, total: Number($('total').value), via: $('via').value, rollback: $('rollback').checked });
+    $('orderResult').innerHTML = r.ok && r.data.result ? resultView({ ok: true, data: r.data.result }) : resultView(r);
+    refresh();
+  });
+}
+
+async function resetAll() {
+  if (!confirm('Delete all configuration, logs, outbox messages and orders, and restore the example configuration?')) return;
+  closeEditor();
+  await call('POST', '/api/reset');
+  await loadConfig();
+  refresh();
+  toast('Demo data reset.');
+}
+
+(async () => {
+  meta = await (await fetch('/api/admin/meta')).json();
+  await loadConfig();
+  const tab = location.hash.slice(1);
+  if (document.querySelector(`nav button[data-tab="${tab}"]`)) showTab(tab);
+  refresh();
+  setInterval(refresh, 1500);
+})();
+</script>
+</body>
+</html>
