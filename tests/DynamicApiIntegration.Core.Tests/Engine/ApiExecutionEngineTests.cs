@@ -498,4 +498,21 @@ public sealed class ApiExecutionEngineTests
             }
         }
     }
+
+    [Fact]
+    public async Task Generated_correlation_id_is_available_as_a_token()
+    {
+        using var h = new EngineHarness();
+        h.AddSubscription(h.AddEndpoint(), configure: s =>
+        {
+            s.ExecutionMode = ExecutionMode.Shadow;
+            s.PayloadTemplate = """{"ref":"{{CorrelationId}}"}""";
+        });
+
+        var result = await h.Execute();
+
+        Assert.True(result.IsSuccess, result.ErrorMessage);
+        Assert.False(string.IsNullOrEmpty(result.CorrelationId));
+        Assert.Equal($$"""{"ref":"{{result.CorrelationId}}"}""", Assert.Single(h.Store.Logs).RequestBody);
+    }
 }

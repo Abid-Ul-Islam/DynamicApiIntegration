@@ -216,4 +216,19 @@ public sealed class TelemetryTests
     {
         public Task WriteAsync(ApiExecutionLog log, CancellationToken cancellationToken = default) => throw new InvalidOperationException("down");
     }
+
+    [Fact]
+    public async Task Unknown_endpoint_name_is_not_a_metric_tag()
+    {
+        using var telemetry = new TelemetryCollector();
+        using var h = new EngineHarness();
+        h.AddSubscription(h.AddEndpoint(Unique("Known")));
+        var unknown = Unique("Unknown");
+
+        var result = await h.Execute(unknown, "CreateOrder");
+
+        Assert.Equal(ErrorCategory.Configuration, result.ErrorCategory);
+        Assert.Empty(telemetry.Tagged(T.Tags.Endpoint, unknown));
+        Assert.DoesNotContain(telemetry.Measurements, m => m.Tags.Values.Any(v => Equals(v, unknown)));
+    }
 }

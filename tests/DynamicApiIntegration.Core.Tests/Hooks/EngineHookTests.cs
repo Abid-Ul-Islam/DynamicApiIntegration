@@ -161,4 +161,18 @@ public sealed class EngineHookTests : IDisposable
 
         Assert.Empty(recorder.Calls);
     }
+
+    [Fact]
+    public async Task Inactive_subscription_runs_the_failure_hook()
+    {
+        using var h = Harness(s => s.AddApiOutcomeHandler<BothHandler>("CreateOrder"), out var recorder);
+        h.AddSubscription(h.AddEndpoint(), configure: s => s.IsActive = false);
+
+        var result = await h.Execute();
+
+        Assert.Equal(ErrorCategory.Configuration, result.ErrorCategory);
+        var context = Assert.IsType<ApiFailureContext>(Assert.Single(recorder.Contexts));
+        Assert.Equal(ErrorCategory.Configuration, context.ErrorCategory);
+        Assert.Empty(h.Server.LogEntries);
+    }
 }

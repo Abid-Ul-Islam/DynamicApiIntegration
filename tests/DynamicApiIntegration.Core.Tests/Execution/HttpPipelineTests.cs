@@ -316,4 +316,17 @@ public sealed class HttpPipelineTests : IDisposable
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
+
+    [Fact]
+    public async Task Cookies_are_not_stored_or_replayed()
+    {
+        _server.Given(Request.Create()).RespondWith(Response.Create().WithStatusCode(200).WithHeader("Set-Cookie", "sid=abc; Path=/"));
+        var (client, sender) = Create();
+
+        await sender.SendAsync(client, Get("/first"), Timeout, default);
+        await sender.SendAsync(client, Get("/second"), Timeout, default);
+
+        var second = _server.LogEntries.Single(e => e.RequestMessage!.Path == "/second").RequestMessage!;
+        Assert.False(second.Headers!.ContainsKey("Cookie"));
+    }
 }

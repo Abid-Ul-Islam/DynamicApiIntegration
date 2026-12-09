@@ -199,4 +199,33 @@ public class ApiOutcomeDispatcherTests
             return ValueTask.CompletedTask;
         }
     }
+
+    [Fact]
+    public async Task Caller_cancellation_records_the_handlers_that_did_not_run()
+    {
+        using var caller = new CancellationTokenSource();
+        var (dispatcher, recorder, provider) = HookHost.Create(s => s
+            .AddSingleton(caller)
+            .AddApiOutcomeHandler<CancellingHandler>("K", order: 1)
+            .AddApiOutcomeHandler<SecondHandler>("K", order: 2));
+        using var _ = provider;
+        var a = HookHost.Endpoint("A");
+
+        var errors = await dispatcher.DispatchAsync(HookHost.Success(a, HookHost.Subscription(a, "S", "K")), caller.Token);
+
+        // The second handler never ran; it is recorded rather than skipped silently.
+        Assert.Equal(["cancelling:success"], recorder.Calls);
+        var error = Assert.Single(errors, e => e.Handler == nameof(SecondHandler));
+        Assert.Equal(nameof(OperationCanceledException), error.ExceptionType);
+        Assert.Contains("cancelled before this handler ran", error.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class CancellingHandler(HookRecorder recorder, CancellationTokenSource caller) : IApiOutcomeHandler
+    {
+        public async ValueTask OnSuccessAsync(ApiSuccessContext context, CancellationToken cancellationToken)
+        {
+            recorder.Record("cancelling:success", context);
+            await caller.CancelAsync().ConfigureAwait(false);
+        }
+    }
 }
