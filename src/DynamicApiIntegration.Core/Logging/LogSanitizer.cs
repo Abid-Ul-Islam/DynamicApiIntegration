@@ -26,6 +26,12 @@ public sealed class LogSanitizerOptions
         "password", "secret", "token", "apiKey", "ssn", "cardNumber", "cvv",
     };
 
+    /// <summary>
+    /// Fragments that make a JSON, form or query field sensitive. Matched case-insensitively after removing <c>_</c>,
+    /// <c>-</c> and <c>.</c> from the field name, so <c>access_token</c>, <c>client-secret</c> and <c>api_key</c> match.
+    /// </summary>
+    public IList<string> SensitiveFieldFragments { get; } = ["password", "secret", "token", "apikey", "privatekey"];
+
     /// <summary>The maximum logged size of one body, and of the header collection, in UTF-8 bytes. Default 64 KB.</summary>
     public int MaxLoggedBytes { get; set; } = 64 * 1024;
 }
@@ -120,7 +126,7 @@ public sealed partial class DefaultLogSanitizer : ILogSanitizer
         }
         else if (mediaType.Equals("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
         {
-            sanitized = RedactForm(body, _options.SensitiveFieldNames);
+            sanitized = RedactForm(body, IsSensitiveField);
         }
 
         if (sanitized is null)
@@ -174,11 +180,23 @@ public sealed partial class DefaultLogSanitizer : ILogSanitizer
     private bool IsSensitiveHeader(string name) =>
         _options.SensitiveHeaderNames.Contains(name) || _options.SensitiveHeaderFragments.Any(f => name.Contains(f, StringComparison.OrdinalIgnoreCase));
 
-    private HashSet<string> Names(IEnumerable<string>? extra)
+    private Func<string, bool> Names(IEnumerable<string>? extra)
     {
-        var names = new HashSet<string>(_options.SensitiveFieldNames, StringComparer.OrdinalIgnoreCase);
-        names.UnionWith(extra ?? []);
-        return names;
+        var names = new HashSet<string>(extra ?? [], StringComparer.OrdinalIgnoreCase);
+        return name => names.Contains(name) || IsSensitiveField(name);
+    }
+
+    private bool IsSensitiveField(string name)
+    {
+        if (_options.SensitiveFieldNames.Contains(name))
+        {
+            return true;
+        }
+
+        var normalized = name.Replace("_", string.Empty, StringComparison.Ordinal)
+            .Replace("-", string.Empty, StringComparison.Ordinal)
+            .Replace(".", string.Empty, StringComparison.Ordinal);
+        return _options.SensitiveFieldFragments.Any(f => normalized.Contains(f, StringComparison.OrdinalIgnoreCase));
     }
 
     private string? RedactJson(string body)
@@ -203,7 +221,7 @@ public sealed partial class DefaultLogSanitizer : ILogSanitizer
                 case JsonObject obj:
                     foreach (var name in obj.Select(p => p.Key).ToList())
                     {
-                        if (_options.SensitiveFieldNames.Contains(name))
+                        if (IsSensitiveField(name))
                         {
                             obj[name] = Redaction.Marker;
                         }
@@ -225,16 +243,16 @@ public sealed partial class DefaultLogSanitizer : ILogSanitizer
         }
     }
 
-    private static string RedactForm(string body, ICollection<string> names) =>
+    private static string RedactForm(string body, Func<string, bool> isSensitive) =>
         string.Join('&', body.Split('&').Select(pair =>
         {
             var eq = pair.IndexOf('=', StringComparison.Ordinal);
             var name = eq < 0 ? pair : pair[..eq];
-            return eq >= 0 && names.Contains(Decode(name)) ? name + "=" + Redaction.Marker : pair;
+            return eq >= 0 && isSensitive(Decode(name)) ? name + "=" + Redaction.Marker : pair;
         }));
 
-    private static string RedactQueryParameters(string text, HashSet<string> names) =>
-        QueryParameter().Replace(text, m => names.Contains(Decode(m.Groups["name"].Value)) ? m.Groups["prefix"].Value + m.Groups["name"].Value + "=" + Redaction.Marker : m.Value);
+    private static string RedactQueryParameters(string text, Func<string, bool> isSensitive) =>
+        QueryParameter().Replace(text, m => isSensitive(Decode(m.Groups["name"].Value)) ? m.Groups["prefix"].Value + m.Groups["name"].Value + "=" + Redaction.Marker : m.Value);
 
     private static string Decode(string value)
     {

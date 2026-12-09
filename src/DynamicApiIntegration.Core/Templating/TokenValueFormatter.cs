@@ -75,7 +75,7 @@ internal static class TokenValueFormatter
             case bool b:
                 RejectFormat(format, tokenPath, "a boolean");
                 return b ? "true" : "false";
-            case DateTime or DateTimeOffset when format is null:
+            case DateTime or DateTimeOffset or DateOnly or TimeOnly when format is null:
                 return ((IFormattable)value).ToString("O", CultureInfo.InvariantCulture);
             case Enum when format is null:
                 return value.ToString();
@@ -111,10 +111,19 @@ internal static class TokenValueFormatter
                 return null;
             case JsonValueKind.String when format is not null && element.TryGetDateTimeOffset(out var date):
                 return date.ToString(format, CultureInfo.InvariantCulture);
+            case JsonValueKind.String when format is not null && element.TryGetGuid(out var guid):
+                return guid.ToString(format, CultureInfo.InvariantCulture);
+            case JsonValueKind.String when format is not null && TimeSpan.TryParseExact(element.GetString(), "c", CultureInfo.InvariantCulture, out var span):
+                return span.ToString(format, CultureInfo.InvariantCulture);
             case JsonValueKind.String:
                 RejectFormat(format, tokenPath, "a string");
                 return element.GetString();
             case JsonValueKind.Number when format is not null:
+                if (element.TryGetInt64(out var integer))
+                {
+                    return integer.ToString(format, CultureInfo.InvariantCulture);
+                }
+
                 return element.TryGetDecimal(out var number)
                     ? number.ToString(format, CultureInfo.InvariantCulture)
                     : element.GetDouble().ToString(format, CultureInfo.InvariantCulture);

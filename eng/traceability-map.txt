@@ -211,3 +211,11 @@ durable-event-delivery | Outbox enabled without schema | Outbox_without_the_opt_
 durable-event-delivery | Library used with outbox | Migration_with_the_opt_in_has_the_outbox_tables_and_indexes, Own_context_gets_the_outbox_tables_with_its_schema_and_prefix, Outbox_with_the_opt_in_starts_and_enqueues_through_the_scoped_context
 durable-event-delivery | Dead letter counted | Attempts_dead_letters_and_lag_are_measured_by_event_and_outcome, Blocked_partition_shows_in_the_gauges
 durable-event-delivery | Trace continuity | Delivery_span_is_linked_to_the_trace_that_enqueued_the_message, Failed_attempt_marks_the_span_as_an_error
+durable-event-delivery | Sensitive token stored encrypted | Enqueue_records_the_event_as_a_pending_message, Caller_tokens_and_mode_override_reach_the_execution
+durable-event-delivery | No encryption available | Sensitive_tokens_without_data_protection_are_rejected
+durable-event-delivery | Token cannot be decrypted | Sensitive_token_that_cannot_be_decrypted_dead_letters_without_sending
+durable-event-delivery | Enum and formatted Guid | Token_renders_the_same_through_the_outbox
+durable-event-delivery | Lease shorter than an execution | Outbox_lease_shorter_than_an_execution_or_invalid_outbox_settings_fail_start
+durable-event-delivery | Zero polling interval | Outbox_lease_shorter_than_an_execution_or_invalid_outbox_settings_fail_start
+outbound-request-safety | Metadata endpoint through NAT64 blocked | Internal_addresses_blocked_by_default
+execution-logging | Snake-case secret fields redacted | Field_names_containing_a_sensitive_fragment_redacted

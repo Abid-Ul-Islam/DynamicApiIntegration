@@ -42,7 +42,7 @@ for root, _, files in os.walk(os.path.join(ROOT, "tests")):
     for f in files:
         if f.endswith(".cs"):
             text = open(os.path.join(root, f), encoding="utf-8").read()
-            for name in re.findall(r"\[(?:Fact|Theory|SkippableFact|SkippableTheory)[^\]]*\](?:\s*\[[^\]]*\])*\s*public\s+(?:async\s+)?(?:Task|void)\s+(\w+)", text):
+            for name in re.findall(r"\[(?:Fact|Theory|SkippableFact|SkippableTheory)[^\]]*\](?:\s*\[[^\]]*\](?:[ \t]*//[^\n]*)?)*\s*public\s+(?:async\s+)?(?:Task|void)\s+(\w+)", text):
                 tests.setdefault(name, os.path.relpath(os.path.join(root, f), ROOT))
 
 mapping, errors = {}, []

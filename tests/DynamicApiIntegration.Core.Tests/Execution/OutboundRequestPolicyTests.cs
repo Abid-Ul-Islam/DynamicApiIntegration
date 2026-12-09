@@ -58,6 +58,12 @@ public class OutboundRequestPolicyTests
     [InlineData("fe80::1%3")]
     [InlineData("::ffff:169.254.169.254")]
     [InlineData("::ffff:10.0.0.1")]
+    [InlineData("64:ff9b::a9fe:a9fe")] // NAT64 of 169.254.169.254
+    [InlineData("64:ff9b::7f00:1")] // NAT64 of 127.0.0.1
+    [InlineData("2002:a00:1::1")] // 6to4 of 10.0.0.1
+    [InlineData("::a9fe:a9fe")] // IPv4-compatible 169.254.169.254
+    [InlineData("64:ff9b:1::808:808")] // local-use NAT64
+    [InlineData("2001:0:4136:e378::1")] // Teredo
     public void Internal_addresses_blocked_by_default(string address) =>
         Assert.False(Policy().IsAddressAllowed(IPAddress.Parse(address)));
 
@@ -65,6 +71,8 @@ public class OutboundRequestPolicyTests
     [InlineData("8.8.8.8")]
     [InlineData("172.32.0.1")]
     [InlineData("2606:4700:4700::1111")]
+    [InlineData("64:ff9b::808:808")] // NAT64 of public 8.8.8.8
+    [InlineData("2002:808:808::1")] // 6to4 of public 8.8.8.8
     public void Public_addresses_allowed(string address) =>
         Assert.True(Policy().IsAddressAllowed(IPAddress.Parse(address)));
 

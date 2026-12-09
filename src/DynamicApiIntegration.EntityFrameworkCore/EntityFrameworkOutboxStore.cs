@@ -153,8 +153,10 @@ public sealed class EntityFrameworkOutboxStore<TContext> : IOutboxStore
             where d.Status == OutboxDeliveryStatus.Pending
                 || (d.Status == OutboxDeliveryStatus.Scheduled && d.NextAttemptAtUtc <= now)
                 || (d.Status == OutboxDeliveryStatus.InFlight && d.LeaseExpiresAtUtc < now)
+            // A completed message has no open deliveries; excluding it lets the query skip the retained history.
             where m.PartitionKey == null || !messages.Any(e =>
                 e.PartitionKey == m.PartitionKey && e.TenantId == m.TenantId && e.Sequence < m.Sequence
+                && e.Status != OutboxMessageStatus.Completed
                 && (e.Status == OutboxMessageStatus.Pending || deliveries.Any(x => x.MessageId == e.Id
                     && (x.Status == OutboxDeliveryStatus.Pending || x.Status == OutboxDeliveryStatus.InFlight
                         || x.Status == OutboxDeliveryStatus.Scheduled || (block && x.Status == OutboxDeliveryStatus.DeadLettered)))))
@@ -319,8 +321,8 @@ public sealed class EntityFrameworkOutboxStore<TContext> : IOutboxStore
                 var messages = c.Set<OutboxMessage>();
                 var deliveries = c.Set<OutboxDelivery>();
                 var pending = await messages.LongCountAsync(
-                    m => m.Status == OutboxMessageStatus.Pending || deliveries.Any(d => d.MessageId == m.Id
-                        && (d.Status == OutboxDeliveryStatus.Pending || d.Status == OutboxDeliveryStatus.InFlight || d.Status == OutboxDeliveryStatus.Scheduled)),
+                    m => m.Status != OutboxMessageStatus.Completed && (m.Status == OutboxMessageStatus.Pending || deliveries.Any(d => d.MessageId == m.Id
+                        && (d.Status == OutboxDeliveryStatus.Pending || d.Status == OutboxDeliveryStatus.InFlight || d.Status == OutboxDeliveryStatus.Scheduled))),
                     cancellationToken).ConfigureAwait(false);
                 var dead = await deliveries.LongCountAsync(d => d.Status == OutboxDeliveryStatus.DeadLettered, cancellationToken).ConfigureAwait(false);
                 var blocked = deadLetterPolicy != OutboxDeadLetterPolicy.Block ? 0 : await (

@@ -306,7 +306,7 @@ duplicate payments.
 | Default | To change it |
 | --- | --- |
 | Only `https` URLs are called. | `OutboundSafety.InsecureHttpHosts.Add("localhost")` for specific hosts (preferred), or `OutboundSafety.AllowInsecureHttp = true` (logs a warning at start-up). |
-| Loopback, private, link-local, multicast and other internal addresses are blocked, checked against the resolved IP when connecting (so DNS rebinding does not help). | `OutboundSafety.AllowedInternalRanges.Add("10.20.0.0/16")`. |
+| Loopback, private, link-local, multicast and other internal addresses are blocked, checked against the resolved IP when connecting (so DNS rebinding does not help). IPv4 addresses inside IPv6 ones (NAT64, 6to4, IPv4-mapped and IPv4-compatible) are checked as IPv4; Teredo and local-use NAT64 are blocked. | `OutboundSafety.AllowedInternalRanges.Add("10.20.0.0/16")`. |
 | Any public host may be called. | Restrict with `OutboundSafety.AllowedHosts.Add("api.partner.com")` (`*.partner.com` allowed). |
 | Redirects are not followed; no cookies; no proxy; certificate validation cannot be turned off. | Not configurable. |
 | Paths cannot leave the endpoint's base path (`..`, absolute URLs and encoded tricks are rejected). | Not configurable. |
@@ -316,7 +316,7 @@ duplicate payments.
 | POST and PATCH are never retried unless the subscription sends an idempotency key. | Set `EnableIdempotencyKey` on the subscription. |
 | Callers cannot override the stored execution mode. | `Execution.AllowRuntimeModeOverride = true` (still capped by `MaxAllowedExecutionMode`). |
 | Responses are read up to 1 MB. | `OutboundSafety.MaxResponseBytes`. |
-| Logged bodies: sensitive JSON and form fields redacted, other content types not logged, 64 KB maximum. | `AllowRawBodyLogging`, `LogRequestBody`, `LogResponseBody` on the subscription; `LogSanitizer` options. |
+| Logged bodies: sensitive JSON and form fields redacted (fields named in `SensitiveFieldNames`, or whose name contains `password`, `secret`, `token`, `apikey` or `privatekey` once `_`, `-` and `.` are removed, so `access_token` and `client_secret` count), other content types not logged, 64 KB maximum. The same names are redacted in logged query strings. | `AllowRawBodyLogging`, `LogRequestBody`, `LogResponseBody` on the subscription; `LogSanitizer` options. |
 | Shared (tenant-less) configuration is not visible to tenants. | `Execution.Validation.EnableSharedConfiguration = true`. |
 | Outcome handlers under `*` are not used. | `Hooks.EnableFallbackHandlers = true`. |
 
@@ -425,10 +425,24 @@ await transaction.CommitAsync(cancellationToken);
 The event is checked when you enqueue it (name, payload size and JSON, keys, tenant), so a bad event throws
 `OutboxValidationException` and is never stored.
 
+**Sensitive tokens are encrypted.** Tokens are stored with the message. The values of tokens listed in
+`SensitiveTokens` are encrypted with ASP.NET Core Data Protection, bound to the tenant, so the outbox table never holds
+them in plain text. Enqueuing sensitive tokens therefore needs `services.AddDataProtection()`, with a key ring that
+every worker shares (persist it, for example `PersistKeysToDbContext` or a shared file share). A worker that cannot
+decrypt a token dead-letters the delivery with `TokenResolution` without calling the partner; requeue it once the key
+ring is fixed. Tokens render exactly as they would in a direct call (enums by name, dates in ISO format).
+
 **At least once, not exactly once.** A delivery can be sent again, for example when a worker stops after the partner
 answered but before the outcome was saved. Turn on `EnableIdempotencyKey` for subscriptions the outbox calls: every
 attempt of a delivery, across retries and restarts, sends the same `Idempotency-Key`
 (`{your key or the message id}:{trigger id}`), so partners that honour it apply the call once.
+
+**Several workers.** Every instance of your app runs a worker; they share the work safely. A worker leases each
+delivery it takes for `LeaseDuration` (10 min). Start-up fails if the lease is not longer than one execution can take
+(the execution budget, `Resilience.ExecutionBudget` or `MaxExecutionBudget`, plus `Hooks.HandlerTimeout`, plus 30 s),
+because another worker could otherwise send a slow delivery a second time. If a worker crashes, its deliveries are
+retried once their lease expires. Start-up also rejects outbox settings that cannot work, such as a zero
+`PollingInterval`.
 
 **Retries.** Each trigger becomes its own delivery and is retried on its own: timeouts, network errors, 408, 429 and
 5xx are retried with exponential backoff and jitter (`RetryBaseDelay` 30 s up to `RetryMaxDelay` 1 h, `MaxAttempts`

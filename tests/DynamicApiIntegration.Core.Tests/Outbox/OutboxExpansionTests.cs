@@ -151,6 +151,30 @@ public sealed class OutboxExpansionTests
     }
 
     [Fact]
+    public async Task Sensitive_token_that_cannot_be_decrypted_dead_letters_without_sending()
+    {
+        using var h = new OutboxHarness();
+        h.AddRoute("a", mappings: null, configure: s => s.PayloadTemplate = """{"note":"{{Note}}"}""");
+        await h.Enqueuer.EnqueueAsync(new OutboxEnqueueRequest
+        {
+            EventName = "Order.Created",
+            Payload = OutboxHarness.Payload,
+            Tokens = new Dictionary<string, object?> { ["Note"] = "rush" },
+            SensitiveTokens = ["Note"],
+        });
+
+        // A worker with a different key ring, as when the key ring is not shared between servers.
+        h.Publisher = new EngineOutboxDeliveryPublisher(h.H.Engine, new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
+        await h.RunAsync();
+
+        var delivery = Assert.Single(h.Outbox.Deliveries);
+        Assert.Equal(OutboxDeliveryStatus.DeadLettered, delivery.Status);
+        Assert.StartsWith("TokenResolution", delivery.LastError, StringComparison.Ordinal);
+        Assert.Contains("key ring", delivery.LastError, StringComparison.Ordinal);
+        Assert.Empty(h.H.Sent);
+    }
+
+    [Fact]
     public async Task Shadow_override_completes_without_sending()
     {
         using var h = new OutboxHarness(e => e.Options.AllowRuntimeModeOverride = true);

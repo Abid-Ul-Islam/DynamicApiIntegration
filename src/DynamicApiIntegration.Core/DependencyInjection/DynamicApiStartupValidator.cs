@@ -1,4 +1,5 @@
 using DynamicApiIntegration.Core.Abstractions.Stores;
+using DynamicApiIntegration.Core.Outbox;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -18,13 +19,16 @@ public sealed partial class DynamicApiStartupValidator : IHostedService
     private readonly DynamicApiIntegrationOptions _options;
     private readonly IServiceProviderIsService _services;
     private readonly ILogger _logger;
+    private readonly OutboxOptions? _outbox;
 
     /// <summary>Creates the validator.</summary>
     /// <param name="options">The settings.</param>
     /// <param name="services">Checks which services are registered.</param>
     /// <param name="logger">The logger.</param>
-    public DynamicApiStartupValidator(DynamicApiIntegrationOptions options, IServiceProviderIsService services, ILogger<DynamicApiStartupValidator>? logger = null)
+    /// <param name="outbox">The outbox settings, when the outbox is enabled.</param>
+    public DynamicApiStartupValidator(DynamicApiIntegrationOptions options, IServiceProviderIsService services, ILogger<DynamicApiStartupValidator>? logger = null, OutboxOptions? outbox = null)
     {
+        _outbox = outbox;
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _logger = (ILogger?)logger ?? NullLogger.Instance;
@@ -34,6 +38,11 @@ public sealed partial class DynamicApiStartupValidator : IHostedService
     public void Validate()
     {
         var errors = _options.Validate().ToList();
+        if (_outbox is not null)
+        {
+            errors.AddRange(_outbox.Validate(_options.Resilience, _options.Hooks));
+        }
+
         errors.AddRange(s_stores
             .Where(t => !_services.IsService(t))
             .Select(t => $"No {t.Name} is registered. Call UseStore<T>() on the builder (or add the EF Core package's AddDynamicApiEntityFrameworkStores()).") );

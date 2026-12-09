@@ -13,7 +13,8 @@ public class OutboxDefaultsTests
         Assert.Equal(TimeSpan.FromSeconds(10), options.MaxIdlePollingInterval);
         Assert.Equal(50, options.BatchSize);
         Assert.Equal(4, options.MaxDegreeOfParallelism);
-        Assert.Equal(TimeSpan.FromMinutes(2), options.LeaseDuration);
+        Assert.Equal(TimeSpan.FromMinutes(10), options.LeaseDuration);
+        Assert.Empty(options.Validate(new(), new()));
         Assert.Equal(TimeSpan.FromSeconds(30), options.RetryBaseDelay);
         Assert.Equal(TimeSpan.FromHours(1), options.RetryMaxDelay);
         Assert.Equal(10, options.MaxAttempts);

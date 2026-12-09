@@ -41,6 +41,13 @@ By default the library SHALL refuse to connect to loopback, private (RFC 1918 / 
 - **WHEN** the consumer allows `10.20.0.0/16` and the host resolves to `10.20.1.5`
 - **THEN** the request proceeds
 
+### Requirement: IPv4 inside IPv6 addresses
+IPv4 addresses embedded in NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`) and IPv4-compatible IPv6 addresses SHALL be checked as IPv4 against the blocked ranges. Teredo (`2001::/32`) and local-use NAT64 (`64:ff9b:1::/48`) addresses SHALL be refused.
+
+#### Scenario: Metadata endpoint through NAT64 blocked
+- **WHEN** an endpoint's host resolves to `64:ff9b::a9fe:a9fe`, the NAT64 form of `169.254.169.254`
+- **THEN** the connection is refused
+
 ### Requirement: Redirects not followed automatically
 Automatic redirect following SHALL be off, and this change offers no setting to turn it on. A 3xx response SHALL be returned as the result, so credentials are never forwarded to another host.
 

@@ -6,6 +6,7 @@ using DynamicApiIntegration.Core.Hooks;
 using DynamicApiIntegration.Core.Logging;
 using DynamicApiIntegration.Core.Outbox;
 using DynamicApiIntegration.Core.Tenancy;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -143,8 +144,10 @@ public sealed class DynamicApiBuilder
             sp.GetRequiredService<IOutboxStore>(),
             sp.GetService<DynamicApiIntegrationOptions>()?.Events,
             sp.GetService<ITenantContextAccessor>(),
-            sp.GetService<TimeProvider>()));
-        Services.TryAddScoped<IOutboxDeliveryPublisher>(sp => new EngineOutboxDeliveryPublisher(sp.GetRequiredService<IApiExecutionEngine>()));
+            sp.GetService<TimeProvider>(),
+            sp.GetService<IDataProtectionProvider>()));
+        Services.TryAddScoped<IOutboxDeliveryPublisher>(sp => new EngineOutboxDeliveryPublisher(
+            sp.GetRequiredService<IApiExecutionEngine>(), sp.GetService<IDataProtectionProvider>()));
         Services.TryAddScoped<IOutboxOperations>(sp => new OutboxOperations(
             sp.GetRequiredService<IOutboxStore>(), options, sp.GetService<TimeProvider>(), sp.GetService<ILogger<OutboxOperations>>()));
         Services.AddHostedService(sp => new OutboxDeliveryWorker(

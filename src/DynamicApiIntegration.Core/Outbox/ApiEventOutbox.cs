@@ -6,6 +6,7 @@ using DynamicApiIntegration.Core.Exceptions;
 using DynamicApiIntegration.Core.Models;
 using DynamicApiIntegration.Core.Tenancy;
 using DynamicApiIntegration.Core.Triggers;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace DynamicApiIntegration.Core.Outbox;
 
@@ -25,18 +26,22 @@ public sealed class ApiEventOutbox : IApiEventOutbox
     private readonly EventDispatchOptions _options;
     private readonly ITenantContextAccessor? _tenantAccessor;
     private readonly TimeProvider _time;
+    private readonly IDataProtectionProvider? _dataProtection;
 
     /// <summary>Creates the outbox.</summary>
     /// <param name="store">The outbox store.</param>
     /// <param name="options">Event limits shared with direct dispatch (payload size, cascade depth, name normalization).</param>
     /// <param name="tenantAccessor">The ambient tenant, if any.</param>
     /// <param name="timeProvider">The clock; defaults to the system clock.</param>
+    /// <param name="dataProtection">Encrypts the values of sensitive tokens; required to enqueue sensitive tokens.</param>
     public ApiEventOutbox(
         IOutboxStore store,
         EventDispatchOptions? options = null,
         ITenantContextAccessor? tenantAccessor = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IDataProtectionProvider? dataProtection = null)
     {
+        _dataProtection = dataProtection;
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _options = options ?? new EventDispatchOptions();
         _tenantAccessor = tenantAccessor;
@@ -112,7 +117,7 @@ public sealed class ApiEventOutbox : IApiEventOutbox
             EventName = eventName,
             Payload = request.Payload,
             PartitionKey = request.PartitionKey,
-            TokensJson = SerializeTokens(request.Tokens),
+            TokensJson = OutboxTokenProtection.Serialize(request.Tokens, request.SensitiveTokens, tenant, _dataProtection),
             SensitiveTokensJson = request.SensitiveTokens is { Count: > 0 } sensitive ? JsonSerializer.Serialize(sensitive) : null,
             IdempotencyKey = request.IdempotencyKey,
             ModeOverride = request.ModeOverride,
@@ -140,23 +145,6 @@ public sealed class ApiEventOutbox : IApiEventOutbox
         if (value.Any(char.IsControl))
         {
             throw new OutboxValidationException($"The {what} must not contain control characters.");
-        }
-    }
-
-    private static string? SerializeTokens(IReadOnlyDictionary<string, object?>? tokens)
-    {
-        if (tokens is not { Count: > 0 })
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Serialize(tokens);
-        }
-        catch (Exception ex) when (ex is NotSupportedException or JsonException or InvalidOperationException)
-        {
-            throw new OutboxValidationException("The tokens cannot be serialized to JSON: " + ex.Message, ErrorCategory.TokenResolution, ex);
         }
     }
 }

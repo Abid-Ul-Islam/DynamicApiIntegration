@@ -3,6 +3,7 @@ using DynamicApiIntegration.Core.Outbox;
 using DynamicApiIntegration.Core.Tenancy;
 using DynamicApiIntegration.Core.Tests.Engine;
 using DynamicApiIntegration.Testing;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Time.Testing;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
@@ -29,7 +30,7 @@ internal sealed class OutboxHarness : IDisposable
             h.TenantAccessor = Ambient;
             configure?.Invoke(h);
         });
-        Publisher = new EngineOutboxDeliveryPublisher(H.Engine);
+        Publisher = new EngineOutboxDeliveryPublisher(H.Engine, DataProtection);
     }
 
     private readonly Dictionary<string, ApiEndpoint> _endpoints = [];
@@ -49,7 +50,10 @@ internal sealed class OutboxHarness : IDisposable
 
     public IOutboxDeliveryPublisher Publisher { get; set; }
 
-    public ApiEventOutbox Enqueuer => new(Outbox, tenantAccessor: Ambient, timeProvider: Time);
+    /// <summary>The key ring the enqueuer encrypts sensitive tokens with, and the publisher decrypts them with.</summary>
+    public IDataProtectionProvider DataProtection { get; } = new EphemeralDataProtectionProvider();
+
+    public ApiEventOutbox Enqueuer => new(Outbox, tenantAccessor: Ambient, timeProvider: Time, dataProtection: DataProtection);
 
     public OutboxDeliveryProcessor Processor(string owner = "w1") => new(
         new OutboxProcessorServices

@@ -23,6 +23,16 @@ public class LogSanitizerTests
     }
 
     [Fact]
+    public void Field_names_containing_a_sensitive_fragment_redacted()
+    {
+        Assert.Equal(
+            """{"access_token":"[REDACTED]","refresh-token":"[REDACTED]","api_key":"[REDACTED]","client_secret":"[REDACTED]","private_key":"[REDACTED]","expires_in":3600}""",
+            _sanitizer.SanitizeBody("""{"access_token":"a","refresh-token":"r","api_key":"k","client_secret":"s","private_key":"p","expires_in":3600}""", "application/json", false));
+        Assert.Equal("grant=x&client_secret=[REDACTED]", _sanitizer.SanitizeBody("grant=x&client_secret=s", "application/x-www-form-urlencoded", false));
+        Assert.Equal("https://x.test/cb?access_token=[REDACTED]&state=1", _sanitizer.SanitizeUrl("https://x.test/cb?access_token=abc&state=1"));
+    }
+
+    [Fact]
     public void Form_redaction() =>
         Assert.Equal("user=a&password=[REDACTED]&cvv=[REDACTED]", _sanitizer.SanitizeBody("user=a&password=p%40ss&cvv=123", "application/x-www-form-urlencoded", false));
 

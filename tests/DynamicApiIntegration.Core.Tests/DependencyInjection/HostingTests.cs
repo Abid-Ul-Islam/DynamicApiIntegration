@@ -147,6 +147,25 @@ public sealed class HostingTests
     }
 
     [Fact]
+    public async Task Outbox_lease_shorter_than_an_execution_or_invalid_outbox_settings_fail_start()
+    {
+        var builder = Builder();
+        builder.Services.AddDynamicApiIntegration(o => o.Resilience.MaxExecutionBudget = TimeSpan.FromMinutes(5))
+            .UseStore<InMemoryIntegrationStore>()
+            .AddDynamicApiOutbox(o =>
+            {
+                o.LeaseDuration = TimeSpan.FromMinutes(2);
+                o.PollingInterval = TimeSpan.Zero;
+            });
+        using var host = builder.Build();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+
+        Assert.Contains("Outbox.LeaseDuration", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Outbox.PollingInterval must be positive", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Relaxed_security_settings_log_startup_warnings()
     {
         var logs = new CapturingLoggerProvider();

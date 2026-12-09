@@ -6,6 +6,7 @@ using DynamicApiIntegration.Core.Outbox;
 using DynamicApiIntegration.Core.Tenancy;
 using DynamicApiIntegration.Core.Triggers;
 using DynamicApiIntegration.Testing;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Time.Testing;
 
 namespace DynamicApiIntegration.Core.Tests.Outbox;
@@ -16,8 +17,10 @@ public class OutboxEnqueueTests
     private readonly InMemoryOutboxStore _store = new();
     private readonly FakeTimeProvider _time = new(Now);
 
-    private ApiEventOutbox Outbox(EventDispatchOptions? options = null, string? ambientTenant = null) =>
-        new(_store, options, ambientTenant is null ? null : new FixedTenant(ambientTenant), _time);
+    private readonly EphemeralDataProtectionProvider _dataProtection = new();
+
+    private ApiEventOutbox Outbox(EventDispatchOptions? options = null, string? ambientTenant = null, bool withDataProtection = true) =>
+        new(_store, options, ambientTenant is null ? null : new FixedTenant(ambientTenant), _time, withDataProtection ? _dataProtection : null);
 
     private sealed class FixedTenant(string tenant) : ITenantContextAccessor
     {
@@ -135,7 +138,15 @@ public class OutboxEnqueueTests
         Assert.Equal(request.Payload, message.Payload);
         Assert.Equal("order-42", message.PartitionKey);
         Assert.Equal("acme", message.TenantId);
-        Assert.Equal("""{"OrderId":42,"Note":"rush"}""", message.TokensJson);
+        using (var tokens = JsonDocument.Parse(message.TokensJson!))
+        {
+            Assert.Equal(42, tokens.RootElement.GetProperty("OrderId").GetInt32());
+            var stored = tokens.RootElement.GetProperty("Note").GetString()!;
+            Assert.NotEqual("rush", stored);
+            Assert.Equal("\"rush\"", _dataProtection.CreateProtector("DynamicApiIntegration.Outbox.Tokens.v1", "tenant", "acme").Unprotect(stored));
+        }
+
+        Assert.DoesNotContain("rush", message.TokensJson, StringComparison.Ordinal);
         Assert.Equal("""["Note"]""", message.SensitiveTokensJson);
         Assert.Equal("order-42-created", message.IdempotencyKey);
         Assert.Equal(ExecutionMode.Shadow, message.ModeOverride);
@@ -144,6 +155,35 @@ public class OutboxEnqueueTests
         Assert.Equal(OutboxMessageStatus.Pending, message.Status);
         Assert.Equal(Now, message.EnqueuedAtUtc);
         Assert.Equal(1, message.Sequence);
+    }
+
+    [Fact]
+    public void Sensitive_tokens_without_data_protection_are_rejected()
+    {
+        var request = new OutboxEnqueueRequest
+        {
+            EventName = "Order.Created",
+            Tokens = new Dictionary<string, object?> { ["Card"] = "4111" },
+            SensitiveTokens = ["card"],
+        };
+
+        var ex = AssertRejected(Outbox(withDataProtection: false), request);
+
+        Assert.Equal(ErrorCategory.Configuration, ex.Category);
+        Assert.Contains("AddDataProtection", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Tokens_that_are_not_sensitive_need_no_data_protection()
+    {
+        await Outbox(withDataProtection: false).EnqueueAsync(new OutboxEnqueueRequest
+        {
+            EventName = "Order.Created",
+            Tokens = new Dictionary<string, object?> { ["OrderId"] = 42, ["Note"] = null },
+            SensitiveTokens = ["Note"],
+        });
+
+        Assert.Equal("""{"OrderId":42,"Note":null}""", Assert.Single(_store.Messages).TokensJson);
     }
 
     [Fact]

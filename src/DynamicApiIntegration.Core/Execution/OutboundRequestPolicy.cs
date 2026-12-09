@@ -22,6 +22,8 @@ public sealed class OutboundRequestPolicy
         IPNetwork.Parse("240.0.0.0/4"),
         IPNetwork.Parse("::/128"),
         IPNetwork.Parse("::1/128"),
+        IPNetwork.Parse("64:ff9b:1::/48"), // local-use NAT64: where the IPv4 address sits depends on the network
+        IPNetwork.Parse("2001::/32"), // Teredo: the embedded IPv4 server address is not the destination
         IPNetwork.Parse("fc00::/7"),
         IPNetwork.Parse("fe80::/10"),
         IPNetwork.Parse("fec0::/10"),
@@ -82,6 +84,8 @@ public sealed class OutboundRequestPolicy
             address = new IPAddress(address.GetAddressBytes());
         }
 
+        address = EmbeddedIPv4(address) ?? address;
+
         foreach (var range in _allowed)
         {
             if (range.Contains(address))
@@ -99,6 +103,34 @@ public sealed class OutboundRequestPolicy
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The IPv4 address carried inside an IPv6 address that a network translates to IPv4: NAT64 (<c>64:ff9b::/96</c>),
+    /// 6to4 (<c>2002::/16</c>) and IPv4-compatible (<c>::a.b.c.d</c>). Null for any other address.
+    /// </summary>
+    private static IPAddress? EmbeddedIPv4(IPAddress address)
+    {
+        if (address.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return null;
+        }
+
+        var b = address.GetAddressBytes();
+        if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b && b.AsSpan(4, 8).IndexOfAnyExcept((byte)0) < 0)
+        {
+            return new IPAddress(b.AsSpan(12, 4));
+        }
+
+        if (b[0] == 0x20 && b[1] == 0x02)
+        {
+            return new IPAddress(b.AsSpan(2, 4));
+        }
+
+        // ::a.b.c.d, but not :: or ::1, which the IPv6 ranges cover.
+        return b.AsSpan(0, 12).IndexOfAnyExcept((byte)0) < 0 && (b[12] | b[13]) != 0
+            ? new IPAddress(b.AsSpan(12, 4))
+            : null;
     }
 
     /// <summary>Returns whether a host matches a pattern (<c>api.x.com</c> or <c>*.x.com</c>), ignoring case.</summary>
