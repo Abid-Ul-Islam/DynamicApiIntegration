@@ -35,7 +35,7 @@ This change builds on `add-dynamic-api-integration-library`, specifically `IApiE
 
 **D7 – The delivery seam** is `IOutboxDeliveryPublisher.DeliverAsync(OutboxDeliveryContext, ct)`, where the context carries the delivery, its message and the delivery's idempotency key, and the result is an `ExecutionResult` that the worker classifies. The default calls `IApiExecutionEngine` in-process. A broker transport would replace it with a publisher that sends to a queue, with a consumer on the other side calling the engine.
 
-**D7b – Outbox schema is opt-in.** `ApplyDynamicApiIntegrationConfigurations(...)` does **not** map the outbox entities. Consumers who want the outbox also call `modelBuilder.ApplyDynamicApiOutboxConfigurations(this, schema, tablePrefix)` with the same schema and prefix; like the main mappings (main change D23), it takes the context to apply provider-specific rules. The standalone `DynamicApiDbContext` gets an `IncludeOutbox` option (default `false`). `AddDynamicApiOutbox()` with the EF store checks at startup that the outbox entities are in the model, and fails with a message naming the missing call. *Alternative:* always mapping the tables. Rejected because users who never use the outbox would get unused tables and migration noise.
+**D7b – Outbox schema is opt-in.** `ApplyDynamicApiIntegrationConfigurations(...)` does **not** map the outbox entities. Consumers who want the outbox also call `modelBuilder.ApplyDynamicApiOutboxConfigurations(this, schema, tablePrefix)` with the same schema and prefix; like the main mappings (main change D23), it takes the context to apply provider-specific rules. The standalone `DynamicApiDbContext` gets an `IncludeOutbox` option (default `false`), set with `optionsBuilder.IncludeDynamicApiOutbox()` (see D13). `AddDynamicApiOutbox()` with the EF store checks at startup that the outbox entities are in the model, and fails with a message naming the missing call. *Alternative:* always mapping the tables. Rejected because users who never use the outbox would get unused tables and migration noise.
 
 **D7c – Concurrency on outbox rows** comes from the conditional-update claim (D3) and lease ownership, not from `ConcurrencyStamp`: outbox entities are not configuration and are not edited by admins, so the stamp interceptor does not apply to them.
 
@@ -148,6 +148,32 @@ Tokens are stored as a JSON object. At delivery their values are `JsonElement`s,
 
 *Open question*
 - The spec lets an operator *discard* a dead letter, but no operation implements it yet.
+
+**D13 – EF Core store (milestone 18).**
+
+*Schema*
+- `ApplyDynamicApiOutboxConfigurations(this, schema, tablePrefix)` maps `OutboxMessages` and `OutboxDeliveries`.
+- `Sequence` is the message table's identity **primary key**, and `Id` is a unique alternate key that deliveries reference (cascade delete). SQLite generates values only for an integer primary key, so a non-key identity column would not work there.
+- Indexes: deliveries on `(Status, NextAttemptAtUtc)` and `MessageId`; messages on `(TenantId, PartitionKey, Sequence)` and `(Status, Sequence)`.
+- Partition keys are compared exactly, like tenant ids (a binary collation on SQL Server). Event names ignore case, like the trigger column.
+- The standalone context's option is the options-builder call `IncludeDynamicApiOutbox()`. It registers an EF options extension, so contexts with and without it get separate EF service providers and separate cached models. No `DbSet` properties are added, because EF would map them even without the opt-in.
+
+*Store*
+- The store is `EntityFrameworkOutboxStore<TContext>`, named like `EntityFrameworkIntegrationStore<TContext>` rather than `EfOutboxStore` as the task called it.
+- Its constructor takes `IDbContextFactory<TContext>` and the application's scoped `TContext`. Enqueue adds to the scoped context and throws a clear error when there is none.
+- `AddDynamicApiEntityFrameworkStores<TContext>()` also registers it as the `IOutboxStore`.
+- State changes are conditional updates through EF concurrency tokens: delivery status, attempt count and lease owner, plus the message status for expansion. They are not set-based `ExecuteUpdate` statements, because the package compiles against EF Core 8 and that API is not binary-compatible with EF Core 10. A row another worker changed first is dropped and the rest are saved.
+- A claim that lost rows tries the next candidates, for up to 5 rounds, so contention does not leave deliveries waiting for the next poll.
+- A message completes in a second step after its last delivery's outcome commits. Whichever worker commits last sees every delivery finished. Purge first completes messages left `Expanded` by a crash between the two steps.
+
+*Registration and start-up*
+- `AddDynamicApiOutbox(configure)` is added now, so the start-up check can be tested. It registers `OutboxOptions`, `IApiEventOutbox`, the engine publisher, `IOutboxOperations` and both workers, and a second call has no effect. Milestone 19 adds its documentation.
+- With the outbox enabled, the EF start-up check fails when the outbox entities are missing from the model. The message names `IncludeDynamicApiOutbox()` for the standalone context, or `ApplyDynamicApiOutboxConfigurations(this)` for your own context.
+- It also fails when no scoped context is registered (D5).
+
+*Verified*
+- The contract suite, a rollback test and a two-worker test pass on SQLite (a file database, one connection per context).
+- The SQL Server run uses Testcontainers and is skipped where Docker is unavailable, as it is on the development machine.
 
 ## Risks / Trade-offs
 

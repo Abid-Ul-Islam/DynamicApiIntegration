@@ -41,11 +41,17 @@ public sealed class SqlServerFixture : IAsyncLifetime
     }
 
     /// <summary>Creates a fresh database and returns options for it.</summary>
-    public async Task<DbContextOptions<DynamicApiDbContext>> CreateDatabaseAsync()
+    public async Task<DbContextOptions<DynamicApiDbContext>> CreateDatabaseAsync(bool includeOutbox = false)
     {
         Skip.If(UnavailableReason is not null, UnavailableReason);
         var builder = new SqlConnectionStringBuilder(ConnectionString) { InitialCatalog = "dai_" + Guid.NewGuid().ToString("N") };
-        var options = new DbContextOptionsBuilder<DynamicApiDbContext>().UseSqlServer(builder.ConnectionString).Options;
+        var optionsBuilder = new DbContextOptionsBuilder<DynamicApiDbContext>().UseSqlServer(builder.ConnectionString);
+        if (includeOutbox)
+        {
+            optionsBuilder.IncludeDynamicApiOutbox();
+        }
+
+        var options = optionsBuilder.Options;
         await using var context = new DynamicApiDbContext(options);
         await context.Database.EnsureCreatedAsync();
         return options;

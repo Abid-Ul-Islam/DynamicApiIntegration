@@ -33,4 +33,26 @@ public static class DynamicApiModelBuilderExtensions
         modelBuilder.ApplyConfiguration(new ApiExecutionLogConfiguration(settings));
         return modelBuilder;
     }
+
+    /// <summary>
+    /// Applies the mappings for the transactional outbox (<c>OutboxMessages</c> and <c>OutboxDeliveries</c>). They are
+    /// not part of <see cref="ApplyDynamicApiIntegrationConfigurations"/>, so contexts that never use the outbox get no
+    /// outbox tables. Pass the same schema and prefix as there, and add a migration for the two tables.
+    /// </summary>
+    /// <param name="modelBuilder">The model builder.</param>
+    /// <param name="context">The context being built (<c>this</c>); its provider decides the provider-specific parts.</param>
+    /// <param name="schema">Optional schema for the tables. Ignored by SQLite.</param>
+    /// <param name="tablePrefix">Optional prefix for the table names.</param>
+    /// <returns>The model builder.</returns>
+    public static ModelBuilder ApplyDynamicApiOutboxConfigurations(
+        this ModelBuilder modelBuilder, DbContext context, string? schema = null, string? tablePrefix = null)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var settings = new ModelSettings(schema, tablePrefix ?? string.Empty, ModelSettings.ProviderOf(context.Database.ProviderName));
+        modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration(settings));
+        modelBuilder.ApplyConfiguration(new OutboxDeliveryConfiguration(settings));
+        return modelBuilder;
+    }
 }

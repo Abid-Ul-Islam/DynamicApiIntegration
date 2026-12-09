@@ -1,6 +1,7 @@
 using DynamicApiIntegration.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace DynamicApiIntegration.EntityFrameworkCore;
 
@@ -71,4 +72,24 @@ public static class DynamicApiDbContextOptionsExtensions
         ArgumentNullException.ThrowIfNull(optionsBuilder);
         return optionsBuilder.AddInterceptors(DynamicApiConcurrencyStampInterceptor.Instance);
     }
+
+    /// <summary>
+    /// Includes the transactional outbox tables in <see cref="DynamicApiDbContext"/> (the <c>IncludeOutbox</c> option; off
+    /// by default). Your own context calls <see cref="DynamicApiModelBuilderExtensions.ApplyDynamicApiOutboxConfigurations"/>
+    /// instead.
+    /// </summary>
+    /// <param name="optionsBuilder">The context options.</param>
+    /// <returns>The options builder.</returns>
+    public static DbContextOptionsBuilder IncludeDynamicApiOutbox(this DbContextOptionsBuilder optionsBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(optionsBuilder);
+        ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(
+            optionsBuilder.Options.FindExtension<DynamicApiOutboxOptionsExtension>() ?? new DynamicApiOutboxOptionsExtension());
+        return optionsBuilder;
+    }
+
+    /// <inheritdoc cref="IncludeDynamicApiOutbox(DbContextOptionsBuilder)"/>
+    public static DbContextOptionsBuilder<TContext> IncludeDynamicApiOutbox<TContext>(this DbContextOptionsBuilder<TContext> optionsBuilder)
+        where TContext : DbContext =>
+        (DbContextOptionsBuilder<TContext>)IncludeDynamicApiOutbox((DbContextOptionsBuilder)optionsBuilder);
 }

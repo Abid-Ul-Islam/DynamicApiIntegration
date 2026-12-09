@@ -29,9 +29,9 @@ Milestones: each numbered section below is one milestone, continuing the numberi
 
 ## 5. EF Core store
 
-- [ ] 5.1 Add the `OutboxMessages` and `OutboxDeliveries` entity configurations (identity `Sequence`, indexes on `(Status, NextAttemptAt)` and `(TenantId, PartitionKey, Sequence)`), registered only by `ApplyDynamicApiOutboxConfigurations(this, schema, tablePrefix)` and by the standalone context's `IncludeOutbox` option; verify that a migration generated with the opt-in contains the tables and indexes, and that one generated without it contains no outbox tables
-- [ ] 5.2 Implement `EfOutboxStore` (enqueue through the application's scoped context without `SaveChanges`; worker operations through `IDbContextFactory`; an atomic conditional-update claim); verify the store contract suite against SQLite and SQL Server (Testcontainers), including the transaction-rollback test and a two-worker no-double-claim test
-- [ ] 5.3 Make `AddDynamicApiOutbox()` with the EF store fail at startup with a clear message when the outbox entities are not in the model; verify with a host test that leaves out the opt-in call
+- [x] 5.1 Add the `OutboxMessages` and `OutboxDeliveries` entity configurations (identity `Sequence`, indexes on `(Status, NextAttemptAt)` and `(TenantId, PartitionKey, Sequence)`), registered only by `ApplyDynamicApiOutboxConfigurations(this, schema, tablePrefix)` and by the standalone context's `IncludeOutbox` option; verify that a migration generated with the opt-in contains the tables and indexes, and that one generated without it contains no outbox tables
+- [x] 5.2 Implement `EfOutboxStore` (enqueue through the application's scoped context without `SaveChanges`; worker operations through `IDbContextFactory`; an atomic conditional-update claim); verify the store contract suite against SQLite and SQL Server (Testcontainers), including the transaction-rollback test and a two-worker no-double-claim test
+- [x] 5.3 Make `AddDynamicApiOutbox()` with the EF store fail at startup with a clear message when the outbox entities are not in the model; verify with a host test that leaves out the opt-in call
 
 ## 6. Integration and docs
 

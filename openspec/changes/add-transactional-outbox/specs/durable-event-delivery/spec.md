@@ -148,6 +148,10 @@ Persistent outbox storage SHALL be added to a consumer's schema only when the co
 - **WHEN** the consumer enables the outbox with the EF store but has not opted in to the outbox schema
 - **THEN** application startup fails with an error naming the missing opt-in call
 
+#### Scenario: Library used with outbox
+- **WHEN** an EF Core consumer opts in to the outbox schema
+- **THEN** the generated migration contains the message and delivery tables with their claim and partition indexes
+
 ### Requirement: Outbox telemetry
 The library SHALL emit metrics for pending message count, delivery lag (enqueue to completion), attempts (by outcome), dead-letter count and blocked partition count, and SHALL link the delivery span to the trace that enqueued the message. A failed attempt SHALL mark its delivery span as an error.
 

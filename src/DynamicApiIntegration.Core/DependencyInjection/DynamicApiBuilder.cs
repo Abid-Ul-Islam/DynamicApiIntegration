@@ -4,9 +4,11 @@ using DynamicApiIntegration.Core.Auth;
 using DynamicApiIntegration.Core.Caching;
 using DynamicApiIntegration.Core.Hooks;
 using DynamicApiIntegration.Core.Logging;
+using DynamicApiIntegration.Core.Outbox;
 using DynamicApiIntegration.Core.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace DynamicApiIntegration.Core.DependencyInjection;
 
@@ -118,6 +120,37 @@ public sealed class DynamicApiBuilder
         where TAccessor : class, ITenantContextAccessor
     {
         Services.Replace(new ServiceDescriptor(typeof(ITenantContextAccessor), typeof(TAccessor), lifetime));
+        return this;
+    }
+
+    /// <summary>
+    /// Enables the transactional outbox: registers <see cref="IApiEventOutbox"/>, <see cref="IOutboxOperations"/>, the
+    /// delivery worker and the cleanup worker. An <see cref="IOutboxStore"/> must be registered too, for example by the
+    /// EF Core stores, which then check at start-up that the outbox tables are mapped. Calling it again has no effect.
+    /// </summary>
+    /// <param name="configure">Changes the outbox settings.</param>
+    public DynamicApiBuilder AddDynamicApiOutbox(Action<OutboxOptions>? configure = null)
+    {
+        if (Services.Any(d => d.ServiceType == typeof(OutboxOptions)))
+        {
+            return this;
+        }
+
+        var options = new OutboxOptions();
+        configure?.Invoke(options);
+        Services.AddSingleton(options);
+        Services.TryAddScoped<IApiEventOutbox>(sp => new ApiEventOutbox(
+            sp.GetRequiredService<IOutboxStore>(),
+            sp.GetService<DynamicApiIntegrationOptions>()?.Events,
+            sp.GetService<ITenantContextAccessor>(),
+            sp.GetService<TimeProvider>()));
+        Services.TryAddScoped<IOutboxDeliveryPublisher>(sp => new EngineOutboxDeliveryPublisher(sp.GetRequiredService<IApiExecutionEngine>()));
+        Services.TryAddScoped<IOutboxOperations>(sp => new OutboxOperations(
+            sp.GetRequiredService<IOutboxStore>(), options, sp.GetService<TimeProvider>(), sp.GetService<ILogger<OutboxOperations>>()));
+        Services.AddHostedService(sp => new OutboxDeliveryWorker(
+            sp.GetRequiredService<IServiceScopeFactory>(), options, sp.GetService<TimeProvider>(), sp.GetService<ILogger<OutboxDeliveryWorker>>()));
+        Services.AddHostedService(sp => new OutboxCleanupWorker(
+            sp.GetRequiredService<IServiceScopeFactory>(), options, sp.GetService<TimeProvider>(), sp.GetService<ILogger<OutboxCleanupWorker>>()));
         return this;
     }
 

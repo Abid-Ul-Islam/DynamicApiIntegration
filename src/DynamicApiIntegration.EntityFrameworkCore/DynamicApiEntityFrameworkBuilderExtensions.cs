@@ -1,3 +1,4 @@
+using DynamicApiIntegration.Core.Abstractions.Stores;
 using DynamicApiIntegration.Core.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +22,9 @@ public static class DynamicApiEntityFrameworkBuilderExtensions
     /// Uses the EF Core stores with your own context, which must apply
     /// <see cref="DynamicApiModelBuilderExtensions.ApplyDynamicApiIntegrationConfigurations"/>, add
     /// <see cref="DynamicApiDbContextOptionsExtensions.AddDynamicApiConcurrencyStamps"/> to its options, and be registered
-    /// with <c>services.AddDbContextFactory&lt;TContext&gt;(...)</c>. Start-up fails if any of these is missing.
+    /// with <c>services.AddDbContextFactory&lt;TContext&gt;(...)</c>. Start-up fails if any of these is missing. With the
+    /// outbox enabled (<c>AddDynamicApiOutbox()</c>), the context must also apply
+    /// <see cref="DynamicApiModelBuilderExtensions.ApplyDynamicApiOutboxConfigurations"/>, and start-up checks that too.
     /// </summary>
     /// <typeparam name="TContext">The context holding the DynamicApiIntegration tables.</typeparam>
     /// <param name="builder">The DynamicApiIntegration builder.</param>
@@ -31,6 +34,8 @@ public static class DynamicApiEntityFrameworkBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.UseStore<EntityFrameworkIntegrationStore<TContext>>();
+        builder.Services.TryAddScoped<IOutboxStore>(sp => new EntityFrameworkOutboxStore<TContext>(
+            sp.GetRequiredService<IDbContextFactory<TContext>>(), sp.GetService<TContext>()));
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Hosting.IHostedService, EntityFrameworkStartupValidator<TContext>>());
         return builder;
     }

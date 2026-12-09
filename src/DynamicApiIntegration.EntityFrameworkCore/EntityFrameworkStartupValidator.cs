@@ -1,4 +1,5 @@
 using DynamicApiIntegration.Core.Models;
+using DynamicApiIntegration.Core.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,16 +19,33 @@ internal sealed class EntityFrameworkStartupValidator<TContext>(IServiceProvider
             ?? throw new InvalidOperationException(
                 $"DynamicApiIntegration is misconfigured: no IDbContextFactory<{name}> is registered. Register the context with services.AddDbContextFactory<{name}>(...).");
 
+        var outbox = services.GetService<OutboxOptions>() is not null;
         var context = await factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
-            Validate(context, name);
+            Validate(context, name, outbox);
         }
     }
 
-    private static void Validate(TContext context, string name)
+    private void Validate(TContext context, string name, bool outbox)
     {
         var errors = new List<string>();
+        if (outbox && (context.Model.FindEntityType(typeof(OutboxMessage)) is null || context.Model.FindEntityType(typeof(OutboxDelivery)) is null))
+        {
+            errors.Add(context is DynamicApiDbContext
+                ? $"The outbox is enabled but {name} does not contain the outbox tables. Call optionsBuilder.IncludeDynamicApiOutbox() when configuring it, and add a migration for the tables."
+                : $"The outbox is enabled but {name} does not contain the outbox tables. Call modelBuilder.ApplyDynamicApiOutboxConfigurations(this) in its OnModelCreating, and add a migration for the tables.");
+        }
+
+        if (outbox)
+        {
+            using var scope = services.CreateScope();
+            if (scope.ServiceProvider.GetService<TContext>() is null)
+            {
+                errors.Add($"The outbox is enabled but no scoped {name} is registered, so messages cannot join the application's transaction. Register it with services.AddDbContextFactory<{name}>(...) or services.AddDbContext<{name}>(...).");
+            }
+        }
+
         if (context.Model.FindEntityType(typeof(ApiEndpoint)) is null)
         {
             errors.Add($"{name} does not contain the DynamicApiIntegration tables. Call modelBuilder.ApplyDynamicApiIntegrationConfigurations(this) in its OnModelCreating.");

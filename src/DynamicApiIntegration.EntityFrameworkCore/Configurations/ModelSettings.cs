@@ -57,6 +57,16 @@ internal sealed record ModelSettings(string? Schema, string TablePrefix, Provide
         }
     }
 
+    /// <summary>Text compared exactly (ordinal), like tenant ids, even where the database default is case-insensitive.</summary>
+    public void ExactText(PropertyBuilder<string?> property, int maxLength)
+    {
+        property.HasMaxLength(maxLength);
+        if (Provider == ProviderKind.SqlServer)
+        {
+            property.UseCollation("Latin1_General_BIN2");
+        }
+    }
+
     /// <summary>
     /// Names and event names are matched ignoring case. SQL Server's default collation already does; SQLite needs NOCASE.
     /// On other providers the database collation decides.
