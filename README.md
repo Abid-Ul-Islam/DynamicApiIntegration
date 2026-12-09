@@ -1,5 +1,9 @@
 # DynamicApiIntegration
 
+[![CI](https://github.com/Abid-Ul-Islam/DynamicApiIntegration/actions/workflows/ci.yml/badge.svg)](https://github.com/Abid-Ul-Islam/DynamicApiIntegration/actions/workflows/ci.yml)
+![.NET 8 | 10](https://img.shields.io/badge/.NET-8%20%7C%2010-512BD4)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
 Call third-party HTTP APIs from configuration stored in your database instead of hand-written client code. Endpoints,
 credentials, request templates and event triggers are data; the library renders each request safely, sends it with
 retries and a circuit breaker, logs a redacted record of every call, and reports the outcome to your handlers.
@@ -9,12 +13,62 @@ retries and a circuit breaker, logs a redacted record of every call, and reports
 > the [transactional outbox](#durable-delivery-with-the-outbox): it is saved in your own database transaction and
 > delivered at least once, across crashes and restarts.
 
-Targets .NET 8 and .NET 10. MIT licensed.
+## Features
+
+- **Integrations as data.** Endpoints, credentials, request templates and event triggers live in your database, so
+  adding or changing a partner call is a configuration change, not a deployment.
+- **Safe request rendering.** `{{Token}}` templates for path, query, body and headers, escaped for where each value
+  appears; substituted text is never evaluated again.
+- **Secrets by reference.** Credentials are stored as references (`env:`, `config:`, Data Protection, or your own
+  resolver such as Azure Key Vault or AWS Secrets Manager) and resolved on every call.
+- **Live, Shadow and Off.** Shadow builds, resolves and logs the full request without sending it, so a new integration
+  can be checked against real traffic first. A global cap keeps staging from ever sending live.
+- **Resilience.** Per-subscription retries with backoff and jitter, `Retry-After`, an execution time budget,
+  idempotency keys, a circuit breaker and concurrency limits per endpoint and tenant.
+- **Event triggers.** Publish `Order.Created` and let stored triggers decide which calls to make, with JSON conditions
+  and token mappings from the event payload.
+- **Transactional outbox.** Enqueue events in your own database transaction; background workers deliver them at least
+  once, in order per partition, with retries, dead letters, requeue and discard, across restarts and several instances.
+- **Outbound safety by default.** HTTPS only, no redirects, and no calls to loopback, private, link-local or cloud
+  metadata addresses, checked against the resolved IP at connect time.
+- **Redacted execution logs.** One record per call, with credentials, sensitive tokens and secret-looking fields
+  removed from URLs, headers and bodies.
+- **Multi-tenant.** Optional tenant isolation for every lookup, with opt-in shared configuration.
+- **Observable.** OpenTelemetry traces and metrics, outcome handlers for your own follow-up logic.
+- **Storage-agnostic core.** The core package has no EF Core dependency; the EF Core package supplies tested stores for
+  SQL Server and SQLite, or implement the store interfaces yourself.
+
+## How it works
+
+```text
+  your code                          DynamicApiIntegration                               partner API
+ ───────────                         ─────────────────────                               ───────────
+ ExecuteAsync("Partner",       ┌──► load endpoint, auth, subscription (cached, per tenant)
+   "CreateOrder", tokens) ─────┤    resolve secret references
+                               │    render {{tokens}} into path, query, headers, body
+ PublishAsync("Order.Created") │    check outbound policy (https, allowed hosts, resolved IP)
+   └► matching triggers ───────┘    send with retries, circuit breaker, time budget ─────────►  POST /orders/42
+        (condition + mappings)      decide success (status codes, response condition)  ◄──────  201 Created
+                                    write a redacted execution log
+ EnqueueAsync(...) in your          call your outcome handlers
+   DB transaction ──► outbox table ──► background worker runs the triggers later, at least once
+```
+
+## Packages
+
+| Package | Use it for |
+| --- | --- |
+| `DynamicApiIntegration.Core` | The engine, triggers, outbox logic and store interfaces. No EF Core dependency. |
+| `DynamicApiIntegration.EntityFrameworkCore` | Stores, table mappings and concurrency stamps for EF Core (tested on SQL Server and SQLite). Required for the outbox. |
+
+Both target .NET 8 and .NET 10, are MIT licensed, and are released together with the same version.
 
 ## Contents
 
 - [Install](#install)
 - [Quick start](#quick-start)
+- [Your first integration, end to end](#your-first-integration-end-to-end)
+- [Try it in the browser: the demo site](#try-it-in-the-browser-the-demo-site)
 - [How configuration is modelled](#how-configuration-is-modelled)
 - [Storing configuration with EF Core](#storing-configuration-with-ef-core)
 - [Execution modes](#execution-modes)
@@ -28,11 +82,18 @@ Targets .NET 8 and .NET 10. MIT licensed.
 - [Execution logs](#execution-logs)
 - [Observability](#observability)
 - [Configuration write access is privileged](#configuration-write-access-is-privileged)
+- [Troubleshooting](#troubleshooting)
+- [Building and testing from source](#building-and-testing-from-source)
+- [Repository layout](#repository-layout)
+- [How changes are specified](#how-changes-are-specified)
+- [Releasing](#releasing)
+- [License](#license)
 
 ## Install
 
 ```shell
 dotnet add package DynamicApiIntegration.Core
+dotnet add package DynamicApiIntegration.EntityFrameworkCore   # optional: EF Core stores and the outbox
 ```
 
 ## Quick start
@@ -103,6 +164,131 @@ the setting to change.
 Results are returned, not thrown: check `ExecutionResult.IsSuccess` and `ErrorCategory` (`Configuration`,
 `TokenResolution`, `Authentication`, `TriggerEvaluation`, `Timeout`, `HttpError`, `CircuitOpen`, `Throttled`,
 `UnhandledException`). Only cancellation by your own token throws.
+
+## Your first integration, end to end
+
+Configuration is ordinary rows. In a real application an admin screen writes them; here they are added in code. This
+example calls `POST https://api.partner.com/v1/orders/{id}` with a bearer token kept in configuration, and does it
+automatically whenever an order is created.
+
+```csharp
+var now = DateTimeOffset.UtcNow;
+var endpoint = new ApiEndpoint
+{
+    Id = Guid.NewGuid(),
+    Name = "Partner",
+    BaseUrl = "https://api.partner.com/v1",
+    DefaultTimeoutSeconds = 10,
+    ExecutionMode = ExecutionMode.Shadow,     // switch to Live once the logged requests look right
+    IsActive = true,
+    CreatedAtUtc = now,
+};
+var auth = new EndpointAuth
+{
+    Id = Guid.NewGuid(),
+    EndpointId = endpoint.Id,
+    AuthType = AuthType.Bearer,
+    BearerToken = "config:Partner:ApiToken",  // a reference; the token itself stays in user secrets or a vault
+    ResolveSecretsViaResolver = true,
+    CreatedAtUtc = now,
+};
+var createOrder = new ApiSubscription
+{
+    Id = Guid.NewGuid(),
+    EndpointId = endpoint.Id,
+    Name = "CreateOrder",
+    HttpMethod = HttpMethodType.Post,
+    RelativePath = "/orders/{{OrderId}}",
+    PayloadTemplate = """{"id":{{OrderId}},"customer":"{{Customer}}","total":{{Total}}}""",
+    MaxRetryCount = 2,
+    RetryDelayMilliseconds = 500,
+    BackoffStrategy = BackoffStrategy.Exponential,
+    EnableIdempotencyKey = true,              // lets the POST be retried safely
+    LogRequestBody = true,
+    LogResponseBody = true,
+    IsActive = true,
+    CreatedAtUtc = now,
+};
+var onOrderCreated = new ApiTrigger
+{
+    Id = Guid.NewGuid(),
+    EventName = "Order.Created",
+    Name = "Send paid orders to the partner",
+    SubscriptionId = createOrder.Id,
+    ConditionExpressionJson = """{"path":"order.status","op":"eq","value":"paid"}""",
+    TokenMappingsJson = """{"OrderId":"order.id","Customer":"order.customer","Total":"order.total"}""",
+    IsActive = true,
+    CreatedAtUtc = now,
+};
+
+db.Add(endpoint);
+await db.SaveChangesAsync();
+db.AddRange(auth, createOrder);
+await db.SaveChangesAsync();
+db.Add(onOrderCreated);
+await db.SaveChangesAsync();
+```
+
+Validate rows before saving them from an admin API with `IntegrationConfigurationValidator`: it returns errors (such
+as an unclosed `{{` or a malformed condition) and warnings (such as a POST with retries but no idempotency key).
+
+Then either call the subscription directly, or publish the event and let the trigger decide:
+
+```csharp
+// Direct: you choose the call and pass the tokens.
+var result = await engine.ExecuteAsync(new ExecutionRequest
+{
+    EndpointName = "Partner",
+    SubscriptionName = "CreateOrder",
+    Tokens = new Dictionary<string, object?> { ["OrderId"] = 42, ["Customer"] = "alice", ["Total"] = 150m },
+}, cancellationToken);
+
+// Event: the trigger runs because order.status is "paid"; its mappings fill the tokens from the payload.
+var dispatch = await events.PublishAsync(new EventPublishRequest
+{
+    EventName = "Order.Created",
+    Payload = """{"order":{"id":42,"customer":"alice","total":150,"status":"paid"}}""",
+}, cancellationToken);
+```
+
+The partner receives:
+
+```http
+POST /v1/orders/42 HTTP/1.1
+Host: api.partner.com
+Authorization: Bearer <the resolved token>
+Idempotency-Key: 6f1c...
+Content-Type: application/json
+
+{"id":42,"customer":"alice","total":150}
+```
+
+and the execution log stores the same request with `Authorization: [REDACTED]`, the response, the status, the attempts
+and their timings. While the endpoint is in `Shadow`, the request is built and logged exactly like this but not sent.
+
+## Try it in the browser: the demo site
+
+[`samples/DemoSite`](samples/DemoSite) is a small ASP.NET Core app with a browser UI that uses the real library
+(through project references) and a local SQLite file. It is the quickest way to see every feature working:
+
+```shell
+cd samples/DemoSite
+dotnet run
+# open http://localhost:5080
+```
+
+| Tab | What you can do |
+| --- | --- |
+| **1 · Configure** | Create and edit endpoints (with auth), subscriptions and triggers, validated by the library as you save. |
+| **2 · Run** | Execute a subscription with your own tokens, or publish an event now or through the outbox. |
+| **3 · Monitor** | Watch outbox messages and deliveries, requeue or discard dead letters, read the stored execution logs. |
+| **Test partner** | A fake partner API inside the app that can answer OK, fail once, always fail with 503 or 400, or be too slow. |
+| **Shop example** | Save an order and notify the partner directly, by event, or through the outbox in one transaction. |
+
+It starts with an example configuration: a `Partner` endpoint with a bearer token reference, `CreateOrder` and
+`NotifyLargeOrder` subscriptions, and two `Order.Created` triggers, one with a `total > 100` condition. The
+**Reset demo data** button restores it. The demo relaxes the outbound policy for `localhost` and uses short outbox
+delays so retries and dead letters show up within seconds; do not copy those settings into production.
 
 ## How configuration is modelled
 
@@ -544,6 +730,73 @@ credentials. Treat write access to these tables like write access to code:
 - use `OutboundSafety.AllowedHosts` to limit which partners can be called at all;
 - keep credentials as secret references, so a database reader does not learn them;
 - start new integrations in `Shadow` and review their logs before switching to `Live`.
+
+## Troubleshooting
+
+Results are returned, not thrown, so start with `ExecutionResult.ErrorCategory` and `ErrorMessage`, then the stored
+execution log.
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `Configuration`: *Plain http to 'host' is not allowed* | Only `https` is called by default. | Use https, or `OutboundSafety.InsecureHttpHosts.Add("host")` for that host (development only for localhost). |
+| `Configuration`: *The connection to 'host' was refused: it resolves only to blocked addresses* | The host resolves to a loopback, private, link-local or metadata address. | Allow the range explicitly: `OutboundSafety.AllowedInternalRanges.Add("10.20.0.0/16")`. The check runs when connecting, not when saving the endpoint. |
+| A POST fails once and is not retried | POST and PATCH are retried only with an idempotency key. | Set `EnableIdempotencyKey` on the subscription (the validator warns about this). |
+| `CircuitOpen`: *the request was not sent* | Repeated failures opened the endpoint's circuit. | Wait for `Resilience.CircuitBreaker.BreakDuration` (30 s), fix the partner side; keep outbox retry delays longer than the break. |
+| `TokenResolution` | A `{{Token}}` has no value: not passed, not mapped from the payload, or the mapped field is missing. | Pass it in `Tokens`, or fix the trigger's `TokenMappingsJson`. |
+| `Authentication` | A secret reference did not resolve (unknown `config:` key, missing `env:` variable, resolver returned null). | Check the reference and the secret store; literal credentials are refused unless `AllowPlainTextCredentials` is set. |
+| `Timeout` after one attempt | Timeouts are not retried unless `RetryOnTimeout` is set, because the partner may have processed the request. | Turn on `RetryOnTimeout` together with an idempotency key, or raise the timeout. |
+| A trigger does not run | Inactive trigger or subscription, a condition that is false or reads a missing field, or a different tenant. | `TriggerDispatchResult.Skipped` lists each skipped trigger with the reason. |
+| Nothing reaches the partner, but the result is a success | The effective mode is `Shadow` or `Off` (subscription, endpoint, default, or the `MaxAllowedExecutionMode` cap). | Check `ExecutionResult.Mode` and the cap. |
+| The app does not start | A setting or registration is missing or invalid, such as the context factory, the outbox tables, concurrency stamps, or a lease shorter than an execution can take. | The start-up message names the setting or call to add. |
+| `DbUpdateConcurrencyException` when saving configuration | Someone else saved the row since it was loaded. | Reload and apply the change again; send the loaded `ConcurrencyStamp` back from admin APIs. |
+| An outbox delivery stays dead-lettered and its partition is blocked | `DeadLetterPolicy.Block` holds later events of the same partition behind a failure. | Fix the cause and requeue, or discard it, through `IOutboxOperations`. |
+
+## Building and testing from source
+
+Requirements: the .NET 8 and .NET 10 SDKs. Docker is optional, for the SQL Server tests.
+
+```shell
+dotnet build -c Release            # warnings are treated as errors
+dotnet test -c Release             # about 770 test cases on each target framework (50 need SQL Server)
+```
+
+- **SQL Server tests** start a `mcr.microsoft.com/mssql/server:2022-latest` container with Testcontainers. Without
+  Docker they are skipped and say why; set `DYNAMICAPI_REQUIRE_SQLSERVER=1` (CI does) to make them fail instead.
+  SQLite and in-memory stores run the same store contract tests everywhere.
+- **Run one area:** `dotnet test -c Release --filter "FullyQualifiedName~Outbox"`.
+- **The README quick start is compiled and run** by `QuickStartTests`; keep `tests/.../Docs/QuickStart.cs` and the
+  block under `<!-- quickstart -->` identical.
+- **CI** (`.github/workflows/ci.yml`) also checks that the core package does not depend on EF Core, that every spec
+  scenario maps to a test, and that the packages are complete (README, icon, XML docs, symbols, SourceLink).
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `src/DynamicApiIntegration.Core` | The engine, templating, auth, resilience, triggers, outbox, logging and telemetry. |
+| `src/DynamicApiIntegration.EntityFrameworkCore` | EF Core stores, mappings and concurrency stamps. |
+| `tests/DynamicApiIntegration.Core.Tests` | Unit and integration tests against in-memory stores and a fake HTTP handler. |
+| `tests/DynamicApiIntegration.EntityFrameworkCore.Tests` | Store, schema, concurrency and end-to-end tests on SQLite and SQL Server. |
+| `tests/DynamicApiIntegration.Testing` | In-memory stores and the shared store contract test suites. |
+| `samples/DemoSite` | The browser demo described above. |
+| `openspec/specs` | The behaviour specification, one folder per capability. |
+| `eng` | Release gate, package verification and the spec-to-test traceability check. |
+
+## How changes are specified
+
+Behaviour is specified in [OpenSpec](https://github.com/Fission-AI/OpenSpec) under `openspec/specs` (API execution,
+token templating, event triggers, durable event delivery, outbound request safety, tenant isolation and more). A
+change is proposed under `openspec/changes`, implemented together with its spec updates, and archived when done.
+
+Every scenario in the specs must be covered by a test: `python3 -I eng/traceability.py` checks this (CI runs it) and
+`--write` regenerates `eng/traceability.md`. Before opening a pull request, run the build, the tests,
+`openspec validate --all --strict` and the traceability check.
+
+## Releasing
+
+Both packages are released together from a `v*` tag by `.github/workflows/release.yml`, which builds, runs every test
+(SQL Server included), packs, verifies and pushes to NuGet.org. See [RELEASING.md](RELEASING.md) for the one-time setup,
+dry runs and the steps.
 
 ## License
 
