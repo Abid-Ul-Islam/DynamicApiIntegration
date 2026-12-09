@@ -84,4 +84,5 @@ jobs:
 
       - name: Dry run summary
         if: env.DRY_RUN == 'true'
-        run: echo "Dry run: packed and verified ${{ steps.gate.outputs.version }}; nothing was pushed." >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "Dry run: packed and verified ${{ steps.gate.outputs.version }}; nothing was pushed." >> "$GITHUB_STEP_SUMMARY"
