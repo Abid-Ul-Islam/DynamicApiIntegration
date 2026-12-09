@@ -18,6 +18,12 @@ public sealed class OutboxDelivery
     /// <summary>Tokens mapped from the payload when the message was expanded, as a JSON object, or null.</summary>
     public string? MappedTokensJson { get; set; }
 
+    /// <summary>
+    /// True when the trigger could not be evaluated at expansion (the delivery was dead-lettered at once). After a requeue,
+    /// the worker evaluates the trigger's current condition and token mappings before the attempt.
+    /// </summary>
+    public bool RequiresEvaluation { get; set; }
+
     /// <summary>The status.</summary>
     public OutboxDeliveryStatus Status { get; set; } = OutboxDeliveryStatus.Pending;
 

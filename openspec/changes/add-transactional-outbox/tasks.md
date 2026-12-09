@@ -15,12 +15,12 @@ Milestones: each numbered section below is one milestone, continuing the numberi
 
 ## 3. Delivery worker
 
-- [ ] 3.1 Implement fan-out expansion (evaluate triggers once and write the delivery rows); verify the no-matching-triggers and partial-failure scenarios
-- [ ] 3.2 Implement `OutboxDeliveryWorker` (polling with idle backoff, claiming, parallelism, graceful shutdown) and the default in-process publisher; verify with a test that stops the worker mid-delivery and checks that the lease expires and the delivery is reclaimed
-- [ ] 3.3 Implement outcome classification, the durable retry schedule, dead-lettering and deterministic idempotency keys; verify the 503-then-recover, 400-dead-lettered-immediately and same-key-after-restart tests with WireMock and a fake `TimeProvider`
-- [ ] 3.4 Implement partition ordering with the `Block` and `Skip` policies; verify the update-waits-for-create, block and skip tests
-- [ ] 3.5 Resolve the execution mode at delivery time; verify that an endpoint switched to `Off` completes the delivery as skipped with no HTTP call
-- [ ] 3.6 Capture the tenant at enqueue and use it for expansion, delivery and requeue, with partition ordering scoped by tenant; verify the no-ambient-tenant and same-partition-key-in-two-tenants scenarios
+- [x] 3.1 Implement fan-out expansion (evaluate triggers once and write the delivery rows); verify the no-matching-triggers and partial-failure scenarios
+- [x] 3.2 Implement `OutboxDeliveryWorker` (polling with idle backoff, claiming, parallelism, graceful shutdown) and the default in-process publisher; verify with a test that stops the worker mid-delivery and checks that the lease expires and the delivery is reclaimed
+- [x] 3.3 Implement outcome classification, the durable retry schedule, dead-lettering and deterministic idempotency keys; verify the 503-then-recover, 400-dead-lettered-immediately and same-key-after-restart tests with WireMock and a fake `TimeProvider`
+- [x] 3.4 Implement partition ordering with the `Block` and `Skip` policies; verify the update-waits-for-create, block and skip tests
+- [x] 3.5 Resolve the execution mode at delivery time; verify that an endpoint switched to `Off` completes the delivery as skipped with no HTTP call
+- [x] 3.6 Capture the tenant at enqueue and use it for expansion, delivery and requeue, with partition ordering scoped by tenant; verify the no-ambient-tenant and same-partition-key-in-two-tenants scenarios
 
 ## 4. Operations
 

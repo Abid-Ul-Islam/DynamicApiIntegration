@@ -313,6 +313,7 @@ public sealed class InMemoryOutboxStore : IOutboxStore
         TriggerId = d.TriggerId,
         SubscriptionId = d.SubscriptionId,
         MappedTokensJson = d.MappedTokensJson,
+        RequiresEvaluation = d.RequiresEvaluation,
         Status = d.Status,
         AttemptCount = d.AttemptCount,
         NextAttemptAtUtc = d.NextAttemptAtUtc,

@@ -60,6 +60,57 @@ Other failures use category `TriggerEvaluation`, the same as direct dispatch. En
 
 Tokens are stored as a JSON object. At delivery their values are `JsonElement`s, which the token formatter already handles.
 
+**D11 – Delivery worker (milestone 16).**
+
+*Hosting and scopes*
+- `OutboxDeliveryWorker` (a `BackgroundService`) opens one DI scope per poll.
+- From that scope it resolves `IOutboxStore`, `IOutboxDeliveryPublisher`, `ITriggerStore` and `ISubscriptionStore`, plus the condition evaluator and `DynamicApiIntegrationOptions` (event and validation settings) when they are registered.
+- An internal `OutboxDeliveryProcessor` runs the poll. Attempts within one poll share the scope, as dispatcher triggers already do.
+- The lease owner is `{machine}/{process id}/{guid}`, one per worker instance.
+
+*Claiming*
+- A poll expands up to `BatchSize` pending messages.
+- It then claims deliveries in rounds of at most `MaxDegreeOfParallelism`, up to `BatchSize` attempts per poll.
+- Claiming one round at a time, rather than a whole batch, keeps deliveries that are only waiting their turn from using up their lease. This refines D8, where the batch size bounded claims directly.
+
+*Polling, failures and shutdown*
+- Polling waits `PollingInterval` after a poll that found work. While idle, the wait doubles up to `MaxIdlePollingInterval`.
+- A failed poll (for example, the database is down) is logged and backed off. It never stops the worker.
+- On stop the worker claims nothing new and lets attempts in progress finish.
+- If the host's shutdown timeout runs out first, those attempts are cancelled without recording an outcome, so their leases expire and they are retried.
+- Outcomes are recorded with `CancellationToken.None`, so a finished attempt is not repeated because of a shutdown.
+
+*Expansion*
+- Expansion uses the same internal `TriggerMatcher` as direct dispatch, extracted from `ApiEventDispatcher`.
+- A trigger whose condition is not met, or whose subscription is missing or inactive, gets no delivery.
+- A trigger whose condition, token mappings or configuration cannot be evaluated gets a delivery that is dead-lettered at once with `RequiresEvaluation = true` and the error. The other triggers are unaffected.
+- When such a delivery is requeued, the worker evaluates the trigger as it is then. It skips the delivery if the condition no longer holds or the trigger is gone, dead-letters it again if evaluation still fails, and otherwise delivers with the freshly mapped tokens.
+- This adds `OutboxDelivery.RequiresEvaluation` to D1.
+
+*Classification*
+- Success completes the delivery. A result in mode `Off` completes it as `Skipped`. `Shadow` counts as completed.
+- Retryable failures are scheduled while attempts remain. Retryable means `Timeout`, `CircuitOpen`, `Throttled`, `UnhandledException`, or `HttpError` with 408, 429, 5xx or no response (a connection failure).
+- Every other failure is dead-lettered.
+- A publisher that throws counts as `UnhandledException`.
+- The recorded error is `{Category} (HTTP {status}): {message}`, truncated to 2000 characters.
+
+*Retry delay*
+- The delay is `RetryBaseDelay × 2^(attempt − 1)`, capped at `RetryMaxDelay`, then varied by ±20 % and capped again.
+
+*Idempotency key*
+- The key is `{caller key}:{trigger id}`, or `{message id}:{trigger id}` when the caller gave none, with ids as 32-digit hex (`OutboxIdempotencyKey.For`).
+
+*Tenant and cascade depth*
+- `EngineOutboxDeliveryPublisher` executes with the message's tenant, tokens, sensitive token names, mode override and correlation id, and the tokens mapped at expansion.
+- While it runs, `TenantIds.Resolve` uses the message's tenant (even null) as the ambient tenant in place of the accessor's. The execution, and any events its outcome handlers publish, never pick up the worker's ambient context.
+- The running cascade depth is the message's depth.
+
+*Tokens*
+- Caller tokens reach the execution as JSON values. A `DateTimeOffset`, for example, arrives as a JSON string, so a format specifier applies as it does to mapped payload tokens.
+
+*Not yet*
+- Log event ids are 6001–6010. Outbox metrics and the span link come in milestone 17 (task 4.2).
+
 ## Risks / Trade-offs
 
 - [Polling load on the database] → Adaptive idle backoff. An index on `(Status, NextAttemptAt)`. An optional notification hint can come later.

@@ -43,10 +43,9 @@ public sealed partial class ApiEventDispatcher : IApiEventDispatcher
     private readonly ITriggerStore _triggers;
     private readonly ISubscriptionStore _subscriptions;
     private readonly IApiExecutionEngine _engine;
-    private readonly ITriggerConditionEvaluator _conditions;
+    private readonly TriggerMatcher _matcher;
     private readonly EventDispatchOptions _options;
     private readonly ConfigurationValidationOptions _validation;
-    private readonly IntegrationConfigurationValidator _validator;
     private readonly ITenantContextAccessor? _tenantAccessor;
     private readonly ILogger _logger;
 
@@ -72,10 +71,9 @@ public sealed partial class ApiEventDispatcher : IApiEventDispatcher
         _triggers = triggers ?? throw new ArgumentNullException(nameof(triggers));
         _subscriptions = subscriptions ?? throw new ArgumentNullException(nameof(subscriptions));
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
-        _conditions = conditions ?? new JsonPathTriggerConditionEvaluator();
         _options = options ?? new EventDispatchOptions();
         _validation = validation ?? new ConfigurationValidationOptions();
-        _validator = new IntegrationConfigurationValidator(_validation);
+        _matcher = new TriggerMatcher(_subscriptions, conditions ?? new JsonPathTriggerConditionEvaluator(), new IntegrationConfigurationValidator(_validation));
         _tenantAccessor = tenantAccessor;
         _logger = (ILogger?)logger ?? NullLogger.Instance;
     }
@@ -237,38 +235,15 @@ public sealed partial class ApiEventDispatcher : IApiEventDispatcher
 
     private async Task<object> EvaluateAndExecuteAsync(Dispatch dispatch, ApiTrigger trigger, CancellationToken cancellationToken)
     {
-        var subscription = await _subscriptions.GetByIdAsync(dispatch.Scope, trigger.SubscriptionId, cancellationToken).ConfigureAwait(false);
-        if (subscription is null)
+        var match = await _matcher.MatchAsync(dispatch.Scope, trigger, dispatch.Payload, cancellationToken).ConfigureAwait(false);
+        if (match.ErrorCategory is { } category)
         {
-            return new SkippedTrigger(trigger.Id, trigger.Name, TriggerSkipReason.SubscriptionNotFound);
+            return new TriggerError(trigger.Id, trigger.Name, category, match.ErrorMessage!);
         }
 
-        bool matches;
-        Dictionary<string, object?> mapped;
-        try
+        if (match.SkipReason is { } reason)
         {
-            matches = _conditions.Evaluate(trigger.ConditionExpressionJson, dispatch.Payload);
-            mapped = MapTokens(trigger.TokenMappingsJson, dispatch.Payload);
-        }
-        catch (InvalidConditionException ex)
-        {
-            return new TriggerError(trigger.Id, trigger.Name, ErrorCategory.TriggerEvaluation, ex.Message);
-        }
-
-        var validation = _validator.Validate(trigger, subscription);
-        if (!validation.IsValid)
-        {
-            return new TriggerError(trigger.Id, trigger.Name, ErrorCategory.Configuration, string.Join(" ", validation.Errors.Select(e => e.ToString())));
-        }
-
-        if (!matches)
-        {
-            return new SkippedTrigger(trigger.Id, trigger.Name, TriggerSkipReason.ConditionNotMet);
-        }
-
-        if (!subscription.IsActive)
-        {
-            return new SkippedTrigger(trigger.Id, trigger.Name, TriggerSkipReason.SubscriptionInactive);
+            return new SkippedTrigger(trigger.Id, trigger.Name, reason);
         }
 
         var previous = EventCascade.CurrentDepth;
@@ -278,11 +253,11 @@ public sealed partial class ApiEventDispatcher : IApiEventDispatcher
             var result = await _engine.ExecuteAsync(
                 new ExecutionRequest
                 {
-                    SubscriptionId = subscription.Id,
+                    SubscriptionId = match.Subscription!.Id,
                     TenantId = dispatch.TenantId,
                     Tokens = dispatch.Request.Tokens,
                     SensitiveTokens = dispatch.Request.SensitiveTokens,
-                    MappedTokens = mapped,
+                    MappedTokens = match.MappedTokens,
                     CorrelationId = dispatch.CorrelationId,
                     TriggerId = trigger.Id,
                     TriggerEventName = dispatch.EventName,
@@ -293,51 +268,6 @@ public sealed partial class ApiEventDispatcher : IApiEventDispatcher
         finally
         {
             EventCascade.CurrentDepth = previous;
-        }
-    }
-
-    private static Dictionary<string, object?> MapTokens(string? mappingsJson, JsonElement payload)
-    {
-        var tokens = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrWhiteSpace(mappingsJson))
-        {
-            return tokens;
-        }
-
-        using var document = ParseMappings(mappingsJson);
-        foreach (var mapping in document.RootElement.EnumerateObject())
-        {
-            if (mapping.Value.ValueKind != JsonValueKind.String)
-            {
-                throw new InvalidConditionException($"The token mapping for '{mapping.Name}' must be a payload path string.");
-            }
-
-            // A missing path leaves the token unmapped; a template that needs it then fails token resolution.
-            if (JsonPayloadPath.TryResolve(payload, mapping.Value.GetString()!, out var value))
-            {
-                tokens[mapping.Name] = value.Clone();
-            }
-        }
-
-        return tokens;
-    }
-
-    private static JsonDocument ParseMappings(string json)
-    {
-        try
-        {
-            var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                document.Dispose();
-                throw new InvalidConditionException("The token mappings must be a JSON object mapping token names to payload paths.");
-            }
-
-            return document;
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidConditionException("The token mappings are not valid JSON: " + ex.Message, ex);
         }
     }
 

@@ -58,6 +58,14 @@ When a message is first processed, the matching triggers SHALL be resolved and r
 - **WHEN** a message matches no active triggers
 - **THEN** the message is marked completed with zero deliveries
 
+
+### Requirement: Trigger evaluation failure isolated
+A trigger whose condition or token mappings cannot be evaluated when a message is expanded SHALL get a delivery that is dead-lettered at once with the error, without affecting the other triggers. When that delivery is requeued, the trigger SHALL be evaluated as it is at that time.
+
+#### Scenario: Trigger cannot be evaluated
+- **WHEN** `Order.Created` matches triggers A and B, and B's token mappings are invalid
+- **THEN** A is delivered, B's delivery is dead-lettered with the error, and after B is fixed and requeued it is delivered
+
 ### Requirement: Deterministic idempotency key
 Each delivery SHALL pass an idempotency key to execution. It SHALL be the caller-supplied key combined with the trigger id, or else a value derived from the message id and trigger id. The key SHALL be identical on every attempt of that delivery, including attempts after a restart.
 
@@ -66,7 +74,7 @@ Each delivery SHALL pass an idempotency key to execution. It SHALL be the caller
 - **THEN** both HTTP requests carry the same idempotency key
 
 ### Requirement: Durable retry with backoff
-A delivery that fails with a retryable outcome SHALL be scheduled for another attempt using exponential backoff with jitter (default base 30 s, maximum delay 1 h), up to a maximum number of attempts (default 10). Retryable outcomes are the error categories `Timeout`, `CircuitOpen`, `Throttled` and `UnhandledException`, and `HttpError` with status 408, 429 or 5xx.
+A delivery that fails with a retryable outcome SHALL be scheduled for another attempt using exponential backoff with jitter (default base 30 s, maximum delay 1 h), up to a maximum number of attempts (default 10). Retryable outcomes are the error categories `Timeout`, `CircuitOpen`, `Throttled` and `UnhandledException`, and `HttpError` with status 408, 429 or 5xx, or with no response at all (a connection failure). A delivery publisher that throws counts as `UnhandledException`.
 
 #### Scenario: Partner down for an hour
 - **WHEN** the partner returns 503 for 40 minutes and then recovers

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace DynamicApiIntegration.Core.Tenancy;
 
 /// <summary>Tenant id format rules and resolution.</summary>
@@ -25,12 +27,32 @@ public static class TenantIds
         return error is null;
     }
 
+    private static readonly AsyncLocal<StrongBox<string?>?> s_ambientOverride = new();
+
     /// <summary>
-    /// Resolves the tenant for a call: the explicit id wins; otherwise the accessor's ambient tenant; otherwise null.
+    /// Resolves the tenant for a call: the explicit id wins; otherwise the ambient tenant, which is the accessor's,
+    /// except while an outbox delivery runs, when it is the delivered message's tenant (possibly null); otherwise null.
     /// The result is not validated; use <see cref="TryValidate"/>.
     /// </summary>
     /// <param name="explicitTenantId">The tenant id given on the request, if any.</param>
     /// <param name="accessor">The registered tenant context accessor, if any.</param>
     public static string? Resolve(string? explicitTenantId, ITenantContextAccessor? accessor) =>
-        explicitTenantId ?? accessor?.TenantId;
+        explicitTenantId ?? (s_ambientOverride.Value is { } ambient ? ambient.Value : accessor?.TenantId);
+
+    /// <summary>
+    /// Makes <paramref name="tenantId"/> the ambient tenant of the current async flow, in place of the accessor's,
+    /// until the returned scope is disposed.
+    /// </summary>
+    internal static AmbientTenantScope OverrideAmbient(string? tenantId)
+    {
+        var previous = s_ambientOverride.Value;
+        s_ambientOverride.Value = new StrongBox<string?>(tenantId);
+        return new AmbientTenantScope(previous);
+    }
+
+    /// <summary>Restores the previous ambient tenant.</summary>
+    internal readonly struct AmbientTenantScope(StrongBox<string?>? previous) : IDisposable
+    {
+        public void Dispose() => s_ambientOverride.Value = previous;
+    }
 }
