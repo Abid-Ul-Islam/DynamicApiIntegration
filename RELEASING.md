@@ -10,10 +10,14 @@ from a version tag by `.github/workflows/release.yml`.
 
 ## Release gate (1.0 requires the outbox)
 
-`eng/release-gate.sh` runs before anything is built. While `openspec/changes/add-transactional-outbox` has not been
-archived, it only accepts 0.x pre-release tags such as `v0.1.0-preview.1`, and it requires the at-most-once warning
-in `README.md`. Tags of 1.0.0 or later, including `v1.0.0-rc.1`, are refused. The package release notes carry the
-same warning, and `eng/verify-packages.sh` checks for it.
+`eng/release-gate.sh` runs before anything is built. While `openspec/changes/add-transactional-outbox` had not been
+archived, it only accepted 0.x pre-release tags such as `v0.1.0-preview.1` and required the at-most-once warning in
+`README.md` and in the package release notes (`eng/verify-packages.sh` checked those). The change was archived on
+2026-12-09, so the gate now accepts any valid version tag, including `v1.0.0`.
+
+The SQL Server store tests have not run yet: the development machine has no Docker. The release workflow requires
+them (`DYNAMICAPI_REQUIRE_SQLSERVER=1`), so the first release run, or the first CI run after pushing, is where they
+first run.
 
 ## Dry run
 

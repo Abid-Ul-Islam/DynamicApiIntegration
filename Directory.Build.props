@@ -28,7 +28,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
     <PackageTags>http;api;integration;webhooks;multi-tenant;polly;dotnet</PackageTags>
-    <PackageReleaseNotes>Preview release. Delivery is at-most-once: an execution or event dispatch runs inside the calling process, so a crash or restart during dispatch can lose a call. Do not rely on it for calls that must not be lost (for example payments) until 1.0, which adds a transactional outbox.</PackageReleaseNotes>
+    <PackageReleaseNotes>Adds the transactional outbox (AddDynamicApiOutbox, IApiEventOutbox): events saved in your own database transaction are delivered at least once, across crashes and restarts, with durable retries, ordering per partition key, dead letters, requeue and discard. PublishAsync and direct executions still run in the calling process, at most once.</PackageReleaseNotes>
 
     <!-- Symbols and source: SourceLink is built into the .NET 8+ SDK; it reads the repository URL from the git remote. -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

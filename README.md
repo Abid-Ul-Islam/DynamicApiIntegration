@@ -4,11 +4,10 @@ Call third-party HTTP APIs from configuration stored in your database instead of
 credentials, request templates and event triggers are data; the library renders each request safely, sends it with
 retries and a circuit breaker, logs a redacted record of every call, and reports the outcome to your handlers.
 
-> **Preview (0.x): delivery is at-most-once.** An execution or event dispatch runs inside the calling process. If the
-> process crashes or restarts while a call is being dispatched, that call can be lost, and nothing replays it. Do not
-> rely on this library alone for calls that must happen (payments, fulfilment) until the transactional outbox ships;
-> version 1.0 will not be released without it. Until then, keep your own record of work that must be sent and
-> re-publish it after a failure.
+> **Calls that must not be lost go through the outbox.** `PublishAsync` and direct executions run inside the calling
+> process, at most once. For payments, fulfilment and anything else that must reach a partner, enqueue the event in
+> the [transactional outbox](#durable-delivery-with-the-outbox): it is saved in your own database transaction and
+> delivered at least once, across crashes and restarts.
 
 Targets .NET 8 and .NET 10. MIT licensed.
 

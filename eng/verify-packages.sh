@@ -6,6 +6,7 @@ export LC_ALL=C # PDBs are binary; keep grep byte-oriented
 
 dir="${1:?usage: verify-packages.sh <package-dir> <version>}"
 version="${2:?usage: verify-packages.sh <package-dir> <version>}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
 failures=0
 fail() { echo "::error::$1" >&2; failures=$((failures + 1)); }
 
@@ -24,7 +25,8 @@ for id in DynamicApiIntegration.Core DynamicApiIntegration.EntityFrameworkCore; 
     grep -qx "lib/$tfm/$id.dll" <<<"$files" || fail "$id: lib/$tfm/$id.dll missing"
     grep -qx "lib/$tfm/$id.xml" <<<"$files" || fail "$id: XML docs for $tfm missing"
   done
-  if [[ "$version" == 0.* ]]; then
+  # Release gate (D19): until the outbox change is archived, 0.x release notes must warn that delivery is at-most-once.
+  if [[ -d "$root/openspec/changes/add-transactional-outbox" && "$version" == 0.* ]]; then
     grep -q 'at-most-once' <<<"$nuspec" || fail "$id: release notes must carry the at-most-once warning for 0.x"
   fi
   if [[ "${REQUIRE_SOURCELINK:-0}" == "1" ]]; then

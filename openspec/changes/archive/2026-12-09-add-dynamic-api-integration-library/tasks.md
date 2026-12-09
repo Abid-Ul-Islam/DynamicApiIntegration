@@ -79,6 +79,7 @@ Milestones: each numbered section below is one milestone (1–13). Milestones 14
   - Note: the extension is `ApplyDynamicApiIntegrationConfigurations(this ModelBuilder, DbContext context, schema, tablePrefix)`; it takes the context to apply provider-specific rules (design D23).
 - [ ] 12.3 Implement the EF stores (no-tracking reads, cancellation) and `AddDynamicApiEntityFrameworkStores()`; verify by running the store contract suite from 2.2 against SQLite and against SQL Server (Testcontainers), and by checking that the concurrency conflict test fails the second save
   - Implemented; contract suite passes on SQLite (EF 8 and EF 10). The SQL Server (Testcontainers) run is still pending: Docker is not available on the development machine. The tests skip without Docker and fail instead when `DYNAMICAPI_REQUIRE_SQLSERVER=1`.
+  - 2026-12-09: archived with this task open, at the owner's decision, with the SQL Server run still pending (it covers the outbox store too). CI and the release workflow set `DYNAMICAPI_REQUIRE_SQLSERVER=1`, so the first CI run and every release run it.
 
 ## 13. Integration verification and packaging
 
