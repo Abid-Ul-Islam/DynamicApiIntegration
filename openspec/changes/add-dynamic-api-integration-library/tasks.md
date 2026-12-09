@@ -70,9 +70,10 @@
 
 ## 12. EF Core package (ef-core-storage)
 
-- [ ] 12.1 Implement the `IEntityTypeConfiguration` classes (unique indexes per tenant with null-tenant handling for each provider, tenant-leading indexes, foreign keys, the trigger and log indexes, concurrency tokens on all configuration entities, text JSON columns); verify that a migration generated against SQLite contains the expected constraints
-- [ ] 12.2 Implement `DynamicApiDbContext` and `ApplyDynamicApiIntegrationConfigurations(schema, tablePrefix)`; verify that the embedded-context test produces prefixed and schema-qualified tables
+- [x] 12.1 Implement the `IEntityTypeConfiguration` classes (unique indexes per tenant with null-tenant handling for each provider, tenant-leading indexes, foreign keys, the trigger and log indexes, concurrency tokens on all configuration entities, text JSON columns); verify that a migration generated against SQLite contains the expected constraints
+- [x] 12.2 Implement `DynamicApiDbContext` and `ApplyDynamicApiIntegrationConfigurations(schema, tablePrefix)`; verify that the embedded-context test produces prefixed and schema-qualified tables
 - [ ] 12.3 Implement the EF stores (no-tracking reads, cancellation) and `AddDynamicApiEntityFrameworkStores()`; verify by running the store contract suite from 2.2 against SQLite and against SQL Server (Testcontainers), and by checking that the concurrency conflict test fails the second save
+  - Implemented; contract suite passes on SQLite (EF 8 and EF 10). The SQL Server (Testcontainers) run is still pending: Docker is not available on the development machine. The tests skip without Docker and fail instead when `DYNAMICAPI_REQUIRE_SQLSERVER=1`.
 
 ## 13. Integration verification and packaging
 

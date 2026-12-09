@@ -1,5 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DynamicApiIntegration.EntityFrameworkCore</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\DynamicApiIntegration.Core\DynamicApiIntegration.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DynamicApiIntegration.EntityFrameworkCore.Tests" />
   </ItemGroup>
 </Project>

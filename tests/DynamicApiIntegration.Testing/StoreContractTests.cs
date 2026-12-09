@@ -42,6 +42,18 @@ public abstract class StoreContractTests
     private static readonly TenantScope AcmeWithShared = TenantScope.For("acme", includeShared: true);
     private static readonly TenantScope Globex = TenantScope.For("globex");
 
+    /// <summary>Asserts that seeding fails, letting a skip (the store is unavailable) through instead of counting it as the failure.</summary>
+    private async Task AssertRejectedAsync(StoreSeed seed)
+    {
+        var ex = await Record.ExceptionAsync(() => CreateStoresAsync(seed));
+        if (ex is SkipException)
+        {
+            throw ex;
+        }
+
+        Assert.NotNull(ex);
+    }
+
     // ----- Builders ---------------------------------------------------------------------------------------
 
     /// <summary>Creates an endpoint.</summary>
@@ -94,7 +106,7 @@ public abstract class StoreContractTests
 
     // ----- Endpoints -------------------------------------------------------------------------------------
 
-    [Fact]
+    [SkippableFact]
     public async Task Endpoint_lookup_by_id_and_by_name_is_case_insensitive()
     {
         var stripe = Endpoint("Stripe");
@@ -108,7 +120,7 @@ public abstract class StoreContractTests
         Assert.Null(await stores.Endpoints.GetByIdAsync(TenantScope.Shared, Guid.NewGuid()));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Endpoint_list_filters_active_and_pages_by_name()
     {
         var seed = new StoreSeed();
@@ -122,23 +134,23 @@ public abstract class StoreContractTests
         Assert.Equal(["C"], activePage.Select(e => e.Name));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Duplicate_endpoint_name_in_same_tenant_is_rejected()
     {
         var seed = new StoreSeed();
         seed.Endpoints.AddRange([Endpoint("Stripe", "acme"), Endpoint("STRIPE", "acme")]);
-        await Assert.ThrowsAnyAsync<Exception>(() => CreateStoresAsync(seed));
+        await AssertRejectedAsync(seed);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Duplicate_shared_endpoint_name_is_rejected()
     {
         var seed = new StoreSeed();
         seed.Endpoints.AddRange([Endpoint("Stripe"), Endpoint("Stripe")]);
-        await Assert.ThrowsAnyAsync<Exception>(() => CreateStoresAsync(seed));
+        await AssertRejectedAsync(seed);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Same_endpoint_name_in_two_tenants_is_accepted()
     {
         var acme = Endpoint("Stripe", "acme");
@@ -153,7 +165,7 @@ public abstract class StoreContractTests
 
     // ----- Auth ------------------------------------------------------------------------------------------
 
-    [Fact]
+    [SkippableFact]
     public async Task Auth_is_found_by_endpoint()
     {
         var endpoint = Endpoint("Stripe");
@@ -166,17 +178,17 @@ public abstract class StoreContractTests
         Assert.Equal(auth.Id, (await stores.Auths.GetByEndpointIdAsync(TenantScope.Shared, endpoint.Id))?.Id);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Second_auth_record_for_an_endpoint_is_rejected()
     {
         var endpoint = Endpoint("Stripe");
         var seed = new StoreSeed();
         seed.Endpoints.Add(endpoint);
         seed.Auths.AddRange([Auth(endpoint), Auth(endpoint)]);
-        await Assert.ThrowsAnyAsync<Exception>(() => CreateStoresAsync(seed));
+        await AssertRejectedAsync(seed);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Auth_of_another_tenants_endpoint_is_not_visible()
     {
         var globex = Endpoint("Stripe", "globex");
@@ -190,7 +202,7 @@ public abstract class StoreContractTests
 
     // ----- Subscriptions ---------------------------------------------------------------------------------
 
-    [Fact]
+    [SkippableFact]
     public async Task Subscription_lookups()
     {
         var endpoint = Endpoint("Stripe");
@@ -208,17 +220,17 @@ public abstract class StoreContractTests
         Assert.Equal(["CreatePayment", "Refund"], active.Select(s => s.Name));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Duplicate_subscription_name_on_one_endpoint_is_rejected()
     {
         var endpoint = Endpoint("Stripe");
         var seed = new StoreSeed();
         seed.Endpoints.Add(endpoint);
         seed.Subscriptions.AddRange([Subscription(endpoint, "Sync"), Subscription(endpoint, "Sync")]);
-        await Assert.ThrowsAnyAsync<Exception>(() => CreateStoresAsync(seed));
+        await AssertRejectedAsync(seed);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Same_subscription_name_under_different_endpoints_is_accepted()
     {
         var a = Endpoint("A");
@@ -234,7 +246,7 @@ public abstract class StoreContractTests
 
     // ----- Triggers --------------------------------------------------------------------------------------
 
-    [Fact]
+    [SkippableFact]
     public async Task Active_triggers_for_an_event_are_returned_in_execution_order()
     {
         var endpoint = Endpoint("Billing");
@@ -263,7 +275,7 @@ public abstract class StoreContractTests
 
     // ----- Logs ------------------------------------------------------------------------------------------
 
-    [Fact]
+    [SkippableFact]
     public async Task Execution_log_is_written()
     {
         var stores = await CreateStoresAsync(new StoreSeed());
@@ -288,7 +300,7 @@ public abstract class StoreContractTests
 
     // ----- Cancellation ----------------------------------------------------------------------------------
 
-    [Fact]
+    [SkippableFact]
     public async Task Cancelled_lookups_throw_OperationCanceledException()
     {
         var stores = await CreateStoresAsync(new StoreSeed());
@@ -304,7 +316,7 @@ public abstract class StoreContractTests
 
     // ----- Tenant isolation ------------------------------------------------------------------------------
 
-    [Fact]
+    [SkippableFact]
     public async Task Event_does_not_cross_tenants()
     {
         var acmeEndpoint = Endpoint("Billing", "acme");
@@ -322,7 +334,7 @@ public abstract class StoreContractTests
         Assert.Equal(["acme"], triggers.Select(t => t.Name));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Tenant_cannot_see_another_tenants_endpoint_by_name()
     {
         var seed = new StoreSeed();
@@ -334,7 +346,7 @@ public abstract class StoreContractTests
         Assert.Empty(await stores.Endpoints.ListAsync(Acme, new EndpointListQuery()));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Tenant_cannot_probe_another_tenants_records_by_id()
     {
         var globexEndpoint = Endpoint("Stripe", "globex");
@@ -354,7 +366,7 @@ public abstract class StoreContractTests
         Assert.Empty(await stores.Triggers.GetBySubscriptionIdAsync(AcmeWithShared, globexSub.Id));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Untenanted_request_ignores_tenant_records()
     {
         var acmeEndpoint = Endpoint("Billing", "acme");
@@ -370,7 +382,7 @@ public abstract class StoreContractTests
         Assert.Null(await stores.Endpoints.GetByNameAsync(TenantScope.Shared, "Billing"));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Shared_configuration_is_visible_only_when_enabled()
     {
         var analytics = Endpoint("Analytics");
@@ -390,21 +402,25 @@ public abstract class StoreContractTests
         Assert.NotNull(await stores.Subscriptions.GetByIdAsync(AcmeWithShared, analyticsSub.Id));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Tenant_endpoint_overrides_shared_endpoint_with_same_name()
     {
+        // Both insertion orders, so the result cannot depend on the order a database happens to return rows in.
         var shared = Endpoint("Stripe");
         var acme = Endpoint("Stripe", "acme");
+        var acmeFirst = Endpoint("Adyen", "acme");
+        var sharedSecond = Endpoint("Adyen");
         var seed = new StoreSeed();
-        seed.Endpoints.AddRange([shared, acme]);
+        seed.Endpoints.AddRange([shared, acme, acmeFirst, sharedSecond]);
         var stores = await CreateStoresAsync(seed);
 
         Assert.Equal(acme.Id, (await stores.Endpoints.GetByNameAsync(AcmeWithShared, "Stripe"))?.Id);
+        Assert.Equal(acmeFirst.Id, (await stores.Endpoints.GetByNameAsync(AcmeWithShared, "Adyen"))?.Id);
         Assert.Equal(shared.Id, (await stores.Endpoints.GetByNameAsync(TenantScope.For("globex", includeShared: true), "Stripe"))?.Id);
         Assert.Equal(shared.Id, (await stores.Endpoints.GetByNameAsync(TenantScope.Shared, "Stripe"))?.Id);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Shared_and_tenant_triggers_both_run_for_a_tenant_when_sharing_is_enabled()
     {
         var analytics = Endpoint("Analytics");

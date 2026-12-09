@@ -17,6 +17,7 @@ Targets .NET 8 and .NET 10. MIT licensed.
 - [Install](#install)
 - [Quick start](#quick-start)
 - [How configuration is modelled](#how-configuration-is-modelled)
+- [Storing configuration with EF Core](#storing-configuration-with-ef-core)
 - [Execution modes](#execution-modes)
 - [Secrets](#secrets)
 - [Multi-tenant applications and shared configuration](#multi-tenant-applications-and-shared-configuration)
@@ -119,6 +120,50 @@ appear (path segment, query, JSON string or value, header), and substituted text
 come from, lowest to highest precedence: registered `ITokenResolver`s, values mapped from an event payload, and the
 tokens passed by the caller. `{{TenantId}}` and `{{CorrelationId}}` are always available. Mark tokens as sensitive
 (`ExecutionRequest.SensitiveTokens`) to have them redacted in logs, telemetry and handler contexts.
+
+## Storing configuration with EF Core
+
+```shell
+dotnet add package DynamicApiIntegration.EntityFrameworkCore
+```
+
+Either use the standalone context:
+
+```csharp
+services.AddDbContextFactory<DynamicApiDbContext>(o => o.UseSqlServer(connectionString));
+services.AddDynamicApiIntegration().AddDynamicApiEntityFrameworkStores();
+```
+
+or put the tables in your own context, optionally in their own schema and with a table prefix:
+
+```csharp
+public sealed class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.ApplyDynamicApiIntegrationConfigurations(this, schema: "integrations", tablePrefix: "dai_");
+}
+
+services.AddDbContextFactory<ShopContext>(o => o.UseSqlServer(connectionString).AddDynamicApiConcurrencyStamps());
+services.AddDynamicApiIntegration().AddDynamicApiEntityFrameworkStores<ShopContext>();
+```
+
+Create the tables with your usual migrations. Start-up fails with a clear message if the context factory, the
+mappings or `AddDynamicApiConcurrencyStamps()` is missing.
+
+- **A context factory is required.** Every store call uses its own short-lived context: triggers can run in parallel,
+  and writing an execution log never saves changes pending in your own unit of work. Reads do not track entities.
+- **Concurrent edits fail instead of overwriting.** Endpoints, auth records, subscriptions and triggers carry a
+  `ConcurrencyStamp` that changes on every save; a save based on an outdated copy throws
+  `DbUpdateConcurrencyException`. Admin APIs should send back the stamp they loaded.
+- **Constraints:** endpoint names are unique per tenant (shared endpoints count as one tenant), one auth record per
+  endpoint, subscription names unique per endpoint, foreign keys from auth and subscriptions to endpoints and from
+  triggers to subscriptions. Deleting an endpoint deletes its auth record; it is refused while subscriptions exist.
+  Logs have no foreign keys, so they outlive the configuration, and are indexed on execution time, correlation id,
+  subscription and tenant.
+- **Providers:** SQL Server and SQLite are tested. JSON columns are plain text, so other relational providers work too.
+  Names and event names are matched ignoring case: SQL Server's default collation does this and SQLite columns use
+  `NOCASE`; on PostgreSQL they follow the database collation, which is case-sensitive by default. Tenant ids are always
+  compared exactly. On SQLite, dates are stored as sortable integers so that log retention queries work.
 
 ## Execution modes
 

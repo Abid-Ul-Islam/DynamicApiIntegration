@@ -112,6 +112,12 @@ public sealed class ApiSubscription
     public DateTimeOffset? UpdatedAtUtc { get; set; }
 
     /// <summary>
+    /// Concurrency token. The EF Core package changes it on every save and rejects a save whose value does not match
+    /// the stored one, so concurrent edits fail instead of overwriting each other. Send back the value you loaded.
+    /// </summary>
+    public Guid ConcurrencyStamp { get; set; }
+
+    /// <summary>
     /// The retry count actually applied. POST and PATCH are never retried without an idempotency key,
     /// whatever <see cref="MaxRetryCount"/> says.
     /// </summary>

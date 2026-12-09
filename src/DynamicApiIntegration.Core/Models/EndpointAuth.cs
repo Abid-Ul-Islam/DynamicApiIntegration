@@ -41,4 +41,10 @@ public sealed class EndpointAuth
 
     /// <summary>When the record was last updated.</summary>
     public DateTimeOffset? UpdatedAtUtc { get; set; }
+
+    /// <summary>
+    /// Concurrency token. The EF Core package changes it on every save and rejects a save whose value does not match
+    /// the stored one, so concurrent edits fail instead of overwriting each other. Send back the value you loaded.
+    /// </summary>
+    public Guid ConcurrencyStamp { get; set; }
 }
