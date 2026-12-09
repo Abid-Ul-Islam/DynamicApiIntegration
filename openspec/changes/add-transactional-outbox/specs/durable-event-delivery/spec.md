@@ -36,7 +36,7 @@ Pending messages SHALL be delivered by a background worker after the process res
 - **THEN** once the lease expires, another worker claims and attempts the delivery again
 
 ### Requirement: Safe concurrent workers
-When several workers run against the same store, each pending delivery SHALL be claimed by at most one worker at a time.
+When several workers run against the same store, each pending delivery SHALL be claimed by at most one worker at a time. An outcome reported by a worker whose lease has been taken over by another worker SHALL be ignored.
 
 #### Scenario: Two instances
 - **WHEN** two application instances run workers against the same database
@@ -75,14 +75,14 @@ A delivery SHALL be moved to the dead-letter state when it reaches the maximum n
 - **THEN** it is dead-lettered after one attempt, with the error recorded
 
 ### Requirement: Requeue dead-lettered deliveries
-The library SHALL provide an operation to requeue dead-lettered deliveries by id, or by filter (event name, subscription, time range). It SHALL reset the attempt count and keep the same idempotency key.
+The library SHALL provide an operation to requeue dead-lettered deliveries by id, or by filter (event name, subscription, and a time range on the last attempt). It SHALL reset the attempt count and keep the same idempotency key.
 
 #### Scenario: Operator fixes config and requeues
 - **WHEN** an operator fixes a subscription's credentials and requeues its dead-lettered deliveries
 - **THEN** they are attempted again and succeed
 
 ### Requirement: Ordering per partition key
-Messages with the same partition key SHALL be delivered in enqueue order. A delivery SHALL NOT start while an earlier message with the same partition key still has deliveries that are pending, in flight or scheduled for retry. Messages without a partition key have no ordering guarantee.
+Messages with the same partition key SHALL be delivered in enqueue order. A delivery SHALL NOT start while an earlier message with the same partition key has not been expanded into deliveries yet, or still has deliveries that are pending, in flight or scheduled for retry. Messages without a partition key have no ordering guarantee.
 
 #### Scenario: Update waits for create
 - **WHEN** `Order.Created` and `Order.Updated` are enqueued with partition key `order-42`, and the create delivery is scheduled for retry

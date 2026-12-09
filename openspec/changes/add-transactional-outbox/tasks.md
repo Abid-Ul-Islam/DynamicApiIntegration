@@ -6,8 +6,8 @@ Milestones: each numbered section below is one milestone, continuing the numberi
 
 ## 1. Models and contracts
 
-- [ ] 1.1 Add the `OutboxMessage` and `OutboxDelivery` models, the status enums, `IApiEventOutbox`, `IOutboxStore` (enqueue, claim, expand, complete, schedule, dead-letter, requeue, purge) and `IOutboxDeliveryPublisher`; verify that they compile and that unit tests cover the default option values
-- [ ] 1.2 Implement an in-memory `IOutboxStore` and a reusable store contract test suite (claiming, lease expiry, partition eligibility); verify that the suite passes against the in-memory store
+- [x] 1.1 Add the `OutboxMessage` and `OutboxDelivery` models, the status enums, `IApiEventOutbox`, `IOutboxStore` (enqueue, claim, expand, complete, schedule, dead-letter, requeue, purge) and `IOutboxDeliveryPublisher`; verify that they compile and that unit tests cover the default option values
+- [x] 1.2 Implement an in-memory `IOutboxStore` and a reusable store contract test suite (claiming, lease expiry, partition eligibility); verify that the suite passes against the in-memory store
 
 ## 2. Enqueue
 
