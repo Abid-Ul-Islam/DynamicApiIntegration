@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Text.Json;
 using DynamicApiIntegration.Core.Abstractions.Stores;
 using DynamicApiIntegration.Core.Models;
+using DynamicApiIntegration.Core.Telemetry;
 using DynamicApiIntegration.Core.Tenancy;
 using DynamicApiIntegration.Core.Triggers;
 using DynamicApiIntegration.Core.Validation;
@@ -182,7 +184,22 @@ internal sealed partial class OutboxDeliveryProcessor
             }
         }
 
-        return await _services.Store.ExpandAsync(message.Id, deliveries, now, cancellationToken).ConfigureAwait(false);
+        var expanded = await _services.Store.ExpandAsync(message.Id, deliveries, now, cancellationToken).ConfigureAwait(false);
+        var deadLettered = deliveries.Count(d => d.Status == OutboxDeliveryStatus.DeadLettered);
+        if (expanded && deadLettered > 0)
+        {
+            DynamicApiTelemetry.OutboxDeadLetters.Add(deadLettered, MetricTags(message));
+        }
+
+        return expanded;
+    }
+
+    /// <summary>Reads the backlog statistics and publishes them to the outbox gauges.</summary>
+    public async Task<OutboxStatistics> RefreshStatisticsAsync(CancellationToken cancellationToken)
+    {
+        var statistics = await _services.Store.GetStatisticsAsync(_options.DeadLetterPolicy, cancellationToken).ConfigureAwait(false);
+        DynamicApiTelemetry.OutboxBacklog.Latest = statistics;
+        return statistics;
     }
 
     private static string? SerializeTokens(Dictionary<string, object?>? tokens) =>
@@ -193,6 +210,7 @@ internal sealed partial class OutboxDeliveryProcessor
     private async Task AttemptAsync(ClaimedOutboxDelivery claimed, CancellationToken abort)
     {
         var (delivery, message) = claimed;
+        using var activity = StartActivity(delivery, message);
         ExecutionResult result;
         try
         {
@@ -201,7 +219,7 @@ internal sealed partial class OutboxDeliveryProcessor
                 var evaluated = await ReevaluateAsync(delivery, message, abort).ConfigureAwait(false);
                 if (evaluated is not null)
                 {
-                    await RecordAsync(delivery, message, evaluated).ConfigureAwait(false);
+                    await RecordAsync(delivery, message, evaluated, activity).ConfigureAwait(false);
                     return;
                 }
             }
@@ -213,6 +231,7 @@ internal sealed partial class OutboxDeliveryProcessor
         {
             // Abandoned: no outcome is recorded, so the lease expires and another attempt follows.
             Log.Abandoned(_logger, delivery.Id);
+            activity?.SetStatus(ActivityStatusCode.Error, "abandoned");
             return;
         }
 #pragma warning disable CA1031 // A failing publisher is a retryable outcome, not a worker crash.
@@ -227,7 +246,38 @@ internal sealed partial class OutboxDeliveryProcessor
             };
         }
 
-        await RecordAsync(delivery, message, result).ConfigureAwait(false);
+        await RecordAsync(delivery, message, result, activity).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Starts the delivery span. It is linked to (not parented by) the span that enqueued the message, because the
+    /// delivery happens later, possibly in another process, and may be retried many times.
+    /// </summary>
+    private static Activity? StartActivity(OutboxDelivery delivery, OutboxMessage message)
+    {
+        ActivityLink[]? links = null;
+        if (message.TraceParent is not null && ActivityContext.TryParse(message.TraceParent, message.TraceState, out var enqueued))
+        {
+            links = [new ActivityLink(enqueued)];
+        }
+
+        var activity = DynamicApiTelemetry.Source.StartActivity("dynamic_api.outbox.deliver", ActivityKind.Consumer, parentContext: default, links: links);
+        activity?.SetTag(DynamicApiTelemetry.Tags.Event, message.EventName);
+        activity?.SetTag(DynamicApiTelemetry.Tags.Tenant, message.TenantId);
+        activity?.SetTag(DynamicApiTelemetry.Tags.Attempt, delivery.AttemptCount);
+        return activity;
+    }
+
+    private TagList MetricTags(OutboxMessage message)
+    {
+        var tags = default(TagList);
+        tags.Add(DynamicApiTelemetry.Tags.Event, message.EventName);
+        if (_events.IncludeTenantInMetrics)
+        {
+            DynamicApiTelemetry.AddIfSet(ref tags, DynamicApiTelemetry.Tags.Tenant, message.TenantId);
+        }
+
+        return tags;
     }
 
     /// <summary>
@@ -269,7 +319,7 @@ internal sealed partial class OutboxDeliveryProcessor
         return null;
     }
 
-    private async Task RecordAsync(OutboxDelivery delivery, OutboxMessage message, ExecutionResult result)
+    private async Task RecordAsync(OutboxDelivery delivery, OutboxMessage message, ExecutionResult result, Activity? activity)
     {
         var now = _time.GetUtcNow();
         var decision = OutboxRetryPolicy.Decide(result, delivery.AttemptCount, _options.MaxAttempts);
@@ -293,12 +343,32 @@ internal sealed partial class OutboxDeliveryProcessor
                 _ => await _services.Store.DeadLetterAsync(outcome, CancellationToken.None).ConfigureAwait(false),
             };
 
+            var outcomeName = decision switch
+            {
+                OutboxDecision.Complete => "completed",
+                OutboxDecision.Skip => "skipped",
+                OutboxDecision.Schedule => "scheduled",
+                _ => "dead_lettered",
+            };
+            activity?.SetTag(DynamicApiTelemetry.Tags.OutboxOutcome, outcomeName);
+            DynamicApiTelemetry.SetError(activity, result.IsSuccess ? null : result.ErrorCategory ?? ErrorCategory.UnhandledException);
             if (!recorded)
             {
                 Log.LeaseLost(_logger, delivery.Id);
+                return;
+            }
+
+            var tags = MetricTags(message);
+            var attemptTags = tags;
+            attemptTags.Add(DynamicApiTelemetry.Tags.OutboxOutcome, outcomeName);
+            DynamicApiTelemetry.OutboxAttempts.Add(1, attemptTags);
+            if (decision is OutboxDecision.Complete or OutboxDecision.Skip)
+            {
+                DynamicApiTelemetry.OutboxDeliveryLag.Record(Math.Max(0, (now - message.EnqueuedAtUtc).TotalSeconds), tags);
             }
             else if (decision == OutboxDecision.DeadLetter)
             {
+                DynamicApiTelemetry.OutboxDeadLetters.Add(1, tags);
                 Log.DeadLettered(_logger, delivery.Id, message.EventName, delivery.AttemptCount, outcome.Error);
             }
         }

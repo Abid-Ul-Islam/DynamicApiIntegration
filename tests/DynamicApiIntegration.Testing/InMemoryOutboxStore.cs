@@ -227,6 +227,25 @@ public sealed class InMemoryOutboxStore : IOutboxStore
         }
     }
 
+    /// <inheritdoc />
+    public Task<OutboxStatistics> GetStatisticsAsync(OutboxDeadLetterPolicy deadLetterPolicy, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var waiting = _deliveries.Values
+                .Where(d => d.Status is OutboxDeliveryStatus.Pending or OutboxDeliveryStatus.InFlight or OutboxDeliveryStatus.Scheduled)
+                .Select(d => d.MessageId)
+                .ToHashSet();
+            var pending = _messages.Values.Count(m => m.Status == OutboxMessageStatus.Pending || waiting.Contains(m.Id));
+            var dead = _deliveries.Values.Where(d => d.Status == OutboxDeliveryStatus.DeadLettered).ToList();
+            var blocked = deadLetterPolicy == OutboxDeadLetterPolicy.Skip
+                ? 0
+                : dead.Select(d => _messages[d.MessageId]).Where(m => m.PartitionKey is not null).Select(m => (m.TenantId, m.PartitionKey)).Distinct().Count();
+            return Task.FromResult(new OutboxStatistics(pending, dead.Count, blocked));
+        }
+    }
+
     private Task<bool> Finish(OutboxAttemptOutcome outcome, CancellationToken cancellationToken, Action<OutboxDelivery> apply)
     {
         ArgumentNullException.ThrowIfNull(outcome);

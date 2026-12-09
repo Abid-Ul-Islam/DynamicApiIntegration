@@ -120,7 +120,7 @@ The execution mode SHALL be resolved when a delivery is attempted, not when the 
 - **THEN** the delivery completes as skipped, and no HTTP call is made
 
 ### Requirement: Cleanup of completed messages
-Completed messages and their deliveries SHALL be deleted after a configurable retention period (default 7 days). Dead-lettered messages SHALL be kept until they are requeued and completed, or discarded by an operator.
+Completed messages and their deliveries SHALL be deleted after a configurable retention period (default 7 days), by a cleanup process that runs at a configurable interval (default 1 hour). Dead-lettered messages SHALL be kept until they are requeued and completed, or discarded by an operator.
 
 #### Scenario: Retention elapsed
 - **WHEN** a completed message is older than the retention period
@@ -149,7 +149,11 @@ Persistent outbox storage SHALL be added to a consumer's schema only when the co
 - **THEN** application startup fails with an error naming the missing opt-in call
 
 ### Requirement: Outbox telemetry
-The library SHALL emit metrics for pending message count, delivery lag (enqueue to completion), attempts, dead-letter count and blocked partition count, and SHALL link the delivery span to the trace that enqueued the message.
+The library SHALL emit metrics for pending message count, delivery lag (enqueue to completion), attempts (by outcome), dead-letter count and blocked partition count, and SHALL link the delivery span to the trace that enqueued the message. A failed attempt SHALL mark its delivery span as an error.
+
+#### Scenario: Dead letter counted
+- **WHEN** a delivery is dead-lettered
+- **THEN** the dead-letter counter goes up, the attempt is counted with outcome `dead_lettered`, and the dead-lettered gauge reports it
 
 #### Scenario: Trace continuity
 - **WHEN** a request handler enqueues an event and the worker later delivers it

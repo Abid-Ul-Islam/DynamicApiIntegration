@@ -111,6 +111,44 @@ Tokens are stored as a JSON object. At delivery their values are `JsonElement`s,
 *Not yet*
 - Log event ids are 6001–6010. Outbox metrics and the span link come in milestone 17 (task 4.2).
 
+**D12 – Operations and telemetry (milestone 17).**
+
+*Operator API*
+- `IOutboxOperations` (default `OutboxOperations`) is the operator API.
+- `RequeueAsync(OutboxRequeueFilter)` rejects a reversed time range or an empty id list, so an empty list can never be mistaken for "everything". It logs the count and adds it to `dynamic_api.outbox.requeued`.
+- `PurgeExpiredAsync()` deletes messages completed more than `Retention` ago, in batches of `CleanupBatchSize` (default 500), until a batch comes back short. It adds the total to `dynamic_api.outbox.purged`.
+- `GetStatisticsAsync()` returns the backlog.
+
+*Cleanup worker*
+- `OutboxCleanupWorker` (a `BackgroundService`) runs the purge once at start, then every `CleanupInterval`.
+- A failed run is logged and retried at the next interval.
+- It is safe on several instances, because purging is an idempotent delete.
+
+*Statistics*
+- `IOutboxStore` gains `GetStatisticsAsync(policy)`, returning `OutboxStatistics`:
+  - pending messages: not yet expanded, or with a pending, in-flight or scheduled delivery;
+  - dead-lettered deliveries;
+  - blocked partitions: distinct tenant and partition-key pairs holding a dead letter, counted under `Block` only.
+- The delivery worker reads the statistics at most every `StatisticsInterval` (default 30 s), so the gauges cost one query per interval rather than per poll.
+- It publishes them to observable gauges: `dynamic_api.outbox.pending`, `dynamic_api.outbox.dead_lettered` and `dynamic_api.outbox.blocked_partitions`.
+- The gauges report the last values read in this process, and nothing until a worker has run.
+
+*Counters and histograms*
+- `dynamic_api.outbox.attempts`, tagged with the event and `dynamic_api.outbox.outcome` (`completed`, `skipped`, `scheduled` or `dead_lettered`).
+- `dynamic_api.outbox.dead_letters`, which also counts deliveries dead-lettered at expansion.
+- `dynamic_api.outbox.delivery.lag`, in seconds from enqueue to the completion or skip of each delivery.
+- Tenant tags follow `EventDispatchOptions.IncludeTenantInMetrics`.
+- An outcome ignored because the lease was lost is not counted.
+
+*Delivery span*
+- Each attempt gets a `dynamic_api.outbox.deliver` span (kind `Consumer`) tagged with the event, tenant, attempt number and outcome.
+- The span is marked as an error when the attempt fails, or when it is abandoned on shutdown.
+- It *links* to the enqueuing span, parsed from the stored `traceparent`/`tracestate`, rather than being its child: delivery happens later, possibly in another process, and may be retried many times.
+- The execution span `dynamic_api.execute` is a child of the delivery span.
+
+*Open question*
+- The spec lets an operator *discard* a dead letter, but no operation implements it yet.
+
 ## Risks / Trade-offs
 
 - [Polling load on the database] → Adaptive idle backoff. An index on `(Status, NextAttemptAt)`. An optional notification hint can come later.

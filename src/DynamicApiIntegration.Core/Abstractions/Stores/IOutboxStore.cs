@@ -89,4 +89,9 @@ public interface IOutboxStore
     /// <param name="cancellationToken">Cancels the delete.</param>
     /// <returns>The number of messages deleted.</returns>
     Task<int> PurgeAsync(DateTimeOffset completedBeforeUtc, int maxCount, CancellationToken cancellationToken = default);
+
+    /// <summary>Counts the outbox backlog, for metrics and health checks.</summary>
+    /// <param name="deadLetterPolicy">The policy in force; under <see cref="OutboxDeadLetterPolicy.Skip"/> no partition is blocked.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    Task<OutboxStatistics> GetStatisticsAsync(OutboxDeadLetterPolicy deadLetterPolicy, CancellationToken cancellationToken = default);
 }

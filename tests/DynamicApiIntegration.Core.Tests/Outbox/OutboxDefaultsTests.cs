@@ -20,6 +20,8 @@ public class OutboxDefaultsTests
         Assert.Equal(OutboxDeadLetterPolicy.Block, options.DeadLetterPolicy);
         Assert.Equal(TimeSpan.FromDays(7), options.Retention);
         Assert.Equal(TimeSpan.FromHours(1), options.CleanupInterval);
+        Assert.Equal(500, options.CleanupBatchSize);
+        Assert.Equal(TimeSpan.FromSeconds(30), options.StatisticsInterval);
     }
 
     [Fact]

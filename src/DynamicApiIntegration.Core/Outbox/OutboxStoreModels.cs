@@ -59,3 +59,12 @@ public sealed class OutboxRequeueFilter
     /// <param name="deliveryIds">The delivery ids.</param>
     public static OutboxRequeueFilter ForIds(params Guid[] deliveryIds) => new() { DeliveryIds = deliveryIds };
 }
+
+/// <summary>The outbox backlog at one moment.</summary>
+/// <param name="PendingMessages">Messages not yet expanded, or with a delivery that is pending, in flight or scheduled.</param>
+/// <param name="DeadLetteredDeliveries">Deliveries in the dead-letter state.</param>
+/// <param name="BlockedPartitions">
+/// Distinct (tenant, partition key) pairs holding a dead-lettered delivery under <see cref="OutboxDeadLetterPolicy.Block"/>;
+/// later messages in them are not delivered until the dead letter is requeued and completed.
+/// </param>
+public sealed record OutboxStatistics(long PendingMessages, long DeadLetteredDeliveries, long BlockedPartitions);

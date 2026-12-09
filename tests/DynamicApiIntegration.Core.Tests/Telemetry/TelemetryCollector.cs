@@ -48,6 +48,9 @@ internal sealed class TelemetryCollector : IDisposable
     public List<Measurement> Tagged(string tag, string value) =>
         Measurements.Where(m => m.Tags.TryGetValue(tag, out var v) && Equals(v, value)).ToList();
 
+    /// <summary>Asks every observable instrument (gauges) for its current value.</summary>
+    public void RecordObservables() => _meters.RecordObservableInstruments();
+
     public void Dispose()
     {
         _activities.Dispose();

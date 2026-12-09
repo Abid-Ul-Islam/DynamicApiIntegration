@@ -424,4 +424,28 @@ public abstract class OutboxStoreContractTests
         Assert.Equal(2, await store.PurgeAsync(T0.AddDays(1), maxCount: 2));
         Assert.Equal(1, await store.PurgeAsync(T0.AddDays(1), maxCount: 2));
     }
+
+    // ----- Statistics ----------------------------------------------------------------------------------------
+
+    [SkippableFact]
+    public async Task Statistics_count_the_backlog_dead_letters_and_blocked_partitions()
+    {
+        var store = await CreateStoreAsync();
+        await EnqueueAndCommitAsync(store, Message());
+        await SeedAsync(store, Message(), deliveries: 2);
+        var (_, dead) = await SeedAsync(store, Message(partitionKey: "order-1", tenant: "acme"));
+        await SeedAsync(store, Message(partitionKey: "order-1", tenant: "acme"));
+        await SeedAsync(store, Message(partitionKey: "order-1", tenant: "acme"));
+        var (_, done) = await SeedAsync(store, Message());
+        await store.ClaimAsync(Claim("w1", T0));
+        await store.DeadLetterAsync(Outcome(dead[0].Id, "w1", T0, "HTTP 400"));
+        await store.CompleteAsync(Outcome(done[0].Id, "w1", T0));
+
+        var block = await store.GetStatisticsAsync(OutboxDeadLetterPolicy.Block);
+        var skip = await store.GetStatisticsAsync(OutboxDeadLetterPolicy.Skip);
+
+        Assert.Equal(new OutboxStatistics(PendingMessages: 4, DeadLetteredDeliveries: 1, BlockedPartitions: 1), block);
+        Assert.Equal(0, skip.BlockedPartitions);
+        Assert.Equal(new OutboxStatistics(0, 0, 0), await (await CreateStoreAsync()).GetStatisticsAsync(OutboxDeadLetterPolicy.Block));
+    }
 }

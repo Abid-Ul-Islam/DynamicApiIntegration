@@ -25,6 +25,7 @@ public sealed partial class OutboxDeliveryWorker : BackgroundService
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
     private readonly CancellationTokenSource _abort = new();
+    private DateTimeOffset? _lastStatistics;
 
     /// <summary>Creates the worker.</summary>
     /// <param name="scopes">Creates a scope per poll, from which the outbox store, publisher and configuration stores are resolved.</param>
@@ -116,7 +117,28 @@ public sealed partial class OutboxDeliveryWorker : BackgroundService
                 Owner,
                 _time,
                 services.GetService<ILogger<OutboxDeliveryWorker>>() ?? _logger);
-            return await processor.RunOnceAsync(stoppingToken, _abort.Token).ConfigureAwait(false);
+            var worked = await processor.RunOnceAsync(stoppingToken, _abort.Token).ConfigureAwait(false);
+            var now = _time.GetUtcNow();
+            if (_lastStatistics is null || now - _lastStatistics >= _options.StatisticsInterval)
+            {
+                _lastStatistics = now;
+                try
+                {
+                    await processor.RefreshStatisticsAsync(stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+#pragma warning disable CA1031 // Metrics must not stop delivery.
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    Log.StatisticsFailed(_logger, ex);
+                }
+            }
+
+            return worked;
         }
     }
 
@@ -136,5 +158,8 @@ public sealed partial class OutboxDeliveryWorker : BackgroundService
     {
         [LoggerMessage(EventId = 6010, Level = LogLevel.Error, Message = "An outbox poll failed; the worker backs off and tries again.")]
         public static partial void CycleFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 6011, Level = LogLevel.Warning, Message = "The outbox statistics could not be read; the outbox gauges keep their last values.")]
+        public static partial void StatisticsFailed(ILogger logger, Exception exception);
     }
 }

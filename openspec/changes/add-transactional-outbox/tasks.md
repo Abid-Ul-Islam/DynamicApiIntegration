@@ -24,8 +24,8 @@ Milestones: each numbered section below is one milestone, continuing the numberi
 
 ## 4. Operations
 
-- [ ] 4.1 Implement the requeue API (by id and by filter) and the cleanup job; verify that requeue resets the attempt count, keeps the idempotency key, and that cleanup deletes only completed messages past retention
-- [ ] 4.2 Add the outbox metrics and the span linked to the enqueue trace; verify with `MeterListener` and `ActivityListener` tests
+- [x] 4.1 Implement the requeue API (by id and by filter) and the cleanup job; verify that requeue resets the attempt count, keeps the idempotency key, and that cleanup deletes only completed messages past retention
+- [x] 4.2 Add the outbox metrics and the span linked to the enqueue trace; verify with `MeterListener` and `ActivityListener` tests
 
 ## 5. EF Core store
 

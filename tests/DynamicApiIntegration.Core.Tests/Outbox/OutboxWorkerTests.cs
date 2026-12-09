@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DynamicApiIntegration.Core.Tests.Outbox;
 
+[Collection(OutboxBacklogCollection.Name)]
 public sealed class OutboxWorkerTests
 {
     private static (OutboxDeliveryWorker Worker, ServiceProvider Services) Worker(OutboxHarness h, IOutboxDeliveryPublisher publisher)
@@ -231,5 +232,8 @@ public sealed class OutboxWorkerTests
 
         public Task<int> PurgeAsync(DateTimeOffset completedBeforeUtc, int maxCount, CancellationToken cancellationToken = default) =>
             inner.PurgeAsync(completedBeforeUtc, maxCount, cancellationToken);
+
+        public Task<OutboxStatistics> GetStatisticsAsync(OutboxDeadLetterPolicy deadLetterPolicy, CancellationToken cancellationToken = default) =>
+            inner.GetStatisticsAsync(deadLetterPolicy, cancellationToken);
     }
 }

@@ -35,4 +35,10 @@ public sealed class OutboxOptions
 
     /// <summary>How often cleanup runs. Default 1 hour.</summary>
     public TimeSpan CleanupInterval { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>The most messages one cleanup delete removes; cleanup repeats until fewer are left. Default 500.</summary>
+    public int CleanupBatchSize { get; set; } = 500;
+
+    /// <summary>How often the delivery worker reads the backlog statistics behind the outbox gauges. Default 30 s.</summary>
+    public TimeSpan StatisticsInterval { get; set; } = TimeSpan.FromSeconds(30);
 }

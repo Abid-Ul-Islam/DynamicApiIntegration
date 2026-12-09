@@ -55,6 +55,9 @@ public static class DynamicApiTelemetry
 
         /// <summary>The hook callback, <c>success</c> or <c>failure</c>.</summary>
         public const string Callback = "dynamic_api.callback";
+
+        /// <summary>What an outbox attempt led to: <c>completed</c>, <c>skipped</c>, <c>scheduled</c> or <c>dead_lettered</c>.</summary>
+        public const string OutboxOutcome = "dynamic_api.outbox.outcome";
     }
 
     private static readonly string? s_version = typeof(DynamicApiTelemetry).Assembly.GetName().Version?.ToString();
@@ -87,6 +90,28 @@ public static class DynamicApiTelemetry
 
     internal static Counter<long> LogWriteFailures { get; } = Meter.CreateCounter<long>("dynamic_api.log.write_failures", "{failure}", "Execution log records that could not be written.");
 
+    internal static Counter<long> OutboxAttempts { get; } = Meter.CreateCounter<long>("dynamic_api.outbox.attempts", "{attempt}", "Outbox delivery attempts, by event and outcome.");
+
+    internal static Counter<long> OutboxDeadLetters { get; } = Meter.CreateCounter<long>("dynamic_api.outbox.dead_letters", "{delivery}", "Outbox deliveries moved to the dead-letter state, by event.");
+
+    internal static Histogram<double> OutboxDeliveryLag { get; } = Meter.CreateHistogram<double>("dynamic_api.outbox.delivery.lag", "s", "Time from enqueue to the completion of each outbox delivery.");
+
+    internal static Counter<long> OutboxRequeued { get; } = Meter.CreateCounter<long>("dynamic_api.outbox.requeued", "{delivery}", "Dead-lettered outbox deliveries requeued by an operator.");
+
+    internal static Counter<long> OutboxPurged { get; } = Meter.CreateCounter<long>("dynamic_api.outbox.purged", "{message}", "Completed outbox messages deleted by cleanup.");
+
+    /// <summary>The backlog last read by a delivery worker in this process, reported by the outbox gauges.</summary>
+    internal static OutboxBacklog OutboxBacklog { get; } = new();
+
+    internal static ObservableGauge<long> OutboxPending { get; } = Meter.CreateObservableGauge(
+        "dynamic_api.outbox.pending", () => OutboxBacklog.Observe(s => s.PendingMessages), "{message}", "Outbox messages waiting for delivery.");
+
+    internal static ObservableGauge<long> OutboxDeadLettered { get; } = Meter.CreateObservableGauge(
+        "dynamic_api.outbox.dead_lettered", () => OutboxBacklog.Observe(s => s.DeadLetteredDeliveries), "{delivery}", "Outbox deliveries currently dead-lettered.");
+
+    internal static ObservableGauge<long> OutboxBlockedPartitions { get; } = Meter.CreateObservableGauge(
+        "dynamic_api.outbox.blocked_partitions", () => OutboxBacklog.Observe(s => s.BlockedPartitions), "{partition}", "Outbox partitions held by a dead letter under the Block policy.");
+
     internal static string? StatusClass(int? statusCode) => statusCode is { } code ? (code / 100) + "xx" : null;
 
     internal static TagList Names(string? endpoint, string? subscription)
@@ -115,4 +140,19 @@ public static class DynamicApiTelemetry
         activity.SetTag(Tags.ErrorType, category.Value.ToString());
         activity.SetStatus(ActivityStatusCode.Error, category.Value.ToString());
     }
+}
+
+/// <summary>The latest outbox statistics; the gauges report nothing until a worker has read them.</summary>
+internal sealed class OutboxBacklog
+{
+    private Outbox.OutboxStatistics? _latest;
+
+    public Outbox.OutboxStatistics? Latest
+    {
+        get => Volatile.Read(ref _latest);
+        set => Volatile.Write(ref _latest, value);
+    }
+
+    public IEnumerable<Measurement<long>> Observe(Func<Outbox.OutboxStatistics, long> select) =>
+        Latest is { } latest ? [new Measurement<long>(select(latest))] : [];
 }
