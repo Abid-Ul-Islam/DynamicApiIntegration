@@ -175,6 +175,14 @@ Tokens are stored as a JSON object. At delivery their values are `JsonElement`s,
 - The contract suite, a rollback test and a two-worker test pass on SQLite (a file database, one connection per context).
 - The SQL Server run uses Testcontainers and is skipped where Docker is unavailable, as it is on the development machine.
 
+**D14 – Integration (milestone 19).** `AddDynamicApiOutbox()` (added in milestone 18, D13) is the registration. The README section "Durable delivery with the outbox" covers when to use the outbox instead of `PublishAsync`, at-least-once delivery and idempotency keys, retries, partition ordering and the dead-letter policy, requeue and cleanup, and which metrics to alert on. The end-to-end test runs real hosts on one SQLite database file:
+- it enqueues one event in a committed transaction and one in a rolled-back transaction;
+- it stops before any delivery, as a crash would;
+- after a restart it checks that each trigger's partner received the committed event once, and the event was retried once after a 503, with the same idempotency key on both attempts;
+- a further restart sends nothing.
+
+The README's at-most-once preview warning stays until this change is archived (see the workflow follow-up in tasks.md).
+
 ## Risks / Trade-offs
 
 - [Polling load on the database] → Adaptive idle backoff. An index on `(Status, NextAttemptAt)`. An optional notification hint can come later.

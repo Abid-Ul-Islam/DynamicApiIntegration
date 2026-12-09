@@ -35,7 +35,7 @@ Milestones: each numbered section below is one milestone, continuing the numberi
 
 ## 6. Integration and docs
 
-- [ ] 6.1 Add `AddDynamicApiOutbox()` registration and a README section (when to use the outbox instead of `PublishAsync`, at-least-once semantics, partition ordering, alerting on dead letters and blocked partitions); verify with an end-to-end test that enqueues inside an EF transaction, restarts the host, and checks that the partner received exactly one request per trigger with stable idempotency keys
+- [x] 6.1 Add `AddDynamicApiOutbox()` registration and a README section (when to use the outbox instead of `PublishAsync`, at-least-once semantics, partition ordering, alerting on dead letters and blocked partitions); verify with an end-to-end test that enqueues inside an EF transaction, restarts the host, and checks that the partner received exactly one request per trigger with stable idempotency keys
 
 ## Workflow follow-up
 

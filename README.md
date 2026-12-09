@@ -24,6 +24,7 @@ Targets .NET 8 and .NET 10. MIT licensed.
 - [Secure defaults and how to relax them](#secure-defaults-and-how-to-relax-them)
 - [Retries, idempotency and the circuit breaker](#retries-idempotency-and-the-circuit-breaker)
 - [Event triggers](#event-triggers)
+- [Durable delivery with the outbox](#durable-delivery-with-the-outbox)
 - [Outcome handlers](#outcome-handlers)
 - [Execution logs](#execution-logs)
 - [Observability](#observability)
@@ -378,6 +379,91 @@ Operators: `eq`, `neq`, `in`, `notIn`, `gt`, `gte`, `lt`, `lte`, `contains`, `ex
 field makes a comparison false. One failing trigger never stops the others; the `TriggerDispatchResult` lists matched,
 skipped (with the reason), executed and failed triggers. Payloads over 1 MB are rejected, and events published from
 inside a dispatch (for example by an outcome handler) stop after a cascade depth of 5.
+
+## Durable delivery with the outbox
+
+`PublishAsync` runs the triggers inside the calling process, at most once: if the process stops mid-dispatch, the
+call is lost. When a call must happen (payments, fulfilment, anything a partner must hear about), enqueue the event
+in the outbox instead. The event is saved **in your own database transaction**, and a background worker delivers it
+afterwards, retrying across restarts.
+
+| | `PublishAsync` | Outbox `EnqueueAsync` |
+|---|---|---|
+| When triggers run | Now, in the caller | Shortly after commit, in a worker |
+| Process crash | Calls in progress are lost | Delivered after restart |
+| Your transaction rolls back | Calls may already have been sent | Nothing is sent |
+| Result | `TriggerDispatchResult` | Message id; outcomes go to logs, handlers and metrics |
+
+Set it up with the EF Core stores and opt in to the two outbox tables, then add a migration for them:
+
+```csharp
+builder.Services.AddDbContextFactory<DynamicApiDbContext>(o => o.UseSqlServer(connectionString).IncludeDynamicApiOutbox());
+builder.Services.AddDynamicApiIntegration()
+    .AddDynamicApiEntityFrameworkStores()
+    .AddDynamicApiOutbox(o => o.DeadLetterPolicy = OutboxDeadLetterPolicy.Block);
+
+// With your own context: in OnModelCreating, next to ApplyDynamicApiIntegrationConfigurations(...)
+modelBuilder.ApplyDynamicApiOutboxConfigurations(this, schema: "integrations", tablePrefix: "dai_");
+```
+
+Start-up fails, naming the missing call, if the outbox is enabled but its tables are not in the model. Enqueue with the
+same scoped context your code saves, so the event commits or rolls back with your changes:
+
+```csharp
+await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+db.Orders.Add(order);
+await outbox.EnqueueAsync(new OutboxEnqueueRequest
+{
+    EventName = "Order.Created",
+    Payload = JsonSerializer.Serialize(new { order = new { id = order.Id } }),
+    PartitionKey = $"order-{order.Id}",       // optional: keeps this order's events in sequence
+    IdempotencyKey = $"order-{order.Id}-created", // optional: defaults to the message id
+}, cancellationToken);
+await db.SaveChangesAsync(cancellationToken);  // the outbox does not save; your SaveChanges writes the event
+await transaction.CommitAsync(cancellationToken);
+```
+
+The event is checked when you enqueue it (name, payload size and JSON, keys, tenant), so a bad event throws
+`OutboxValidationException` and is never stored.
+
+**At least once, not exactly once.** A delivery can be sent again, for example when a worker stops after the partner
+answered but before the outcome was saved. Turn on `EnableIdempotencyKey` for subscriptions the outbox calls: every
+attempt of a delivery, across retries and restarts, sends the same `Idempotency-Key`
+(`{your key or the message id}:{trigger id}`), so partners that honour it apply the call once.
+
+**Retries.** Each trigger becomes its own delivery and is retried on its own: timeouts, network errors, 408, 429 and
+5xx are retried with exponential backoff and jitter (`RetryBaseDelay` 30 s up to `RetryMaxDelay` 1 h, `MaxAttempts`
+10); other failures, such as 400 or a missing credential, are dead-lettered at once. Disable the subscription's own
+retries (`MaxRetryCount = 0`) if you want only the outbox's.
+
+**Ordering.** Messages with the same `PartitionKey` (within a tenant) are delivered in the order they were enqueued:
+a later message waits until every delivery of earlier ones has finished. Messages without a key, or in other
+partitions, are not held. With `DeadLetterPolicy.Block` (the default) a dead letter also holds its partition until you
+requeue it, so later events never overtake a failed one; `Skip` lets the partition move on.
+
+**Dead letters.** Fix the cause, then requeue through `IOutboxOperations`; the delivery keeps its idempotency key and
+starts again with a fresh attempt count:
+
+```csharp
+await operations.RequeueAsync(new OutboxRequeueFilter { SubscriptionId = subscriptionId }, cancellationToken);
+await operations.RequeueAsync(OutboxRequeueFilter.ForIds(deliveryId), cancellationToken);
+```
+
+Completed messages are deleted after `Retention` (7 days) by a cleanup worker that runs every hour. Dead letters are
+kept until they are requeued.
+
+**Alerting.** Alert on these metrics (meter `DynamicApiIntegration`):
+
+| Metric | Alert when |
+|---|---|
+| `dynamic_api.outbox.dead_lettered` (gauge) | above 0: deliveries need attention |
+| `dynamic_api.outbox.blocked_partitions` (gauge) | above 0: a partition is stuck behind a dead letter |
+| `dynamic_api.outbox.pending` (gauge) | keeps growing: workers are not keeping up |
+| `dynamic_api.outbox.delivery.lag` (histogram, s) | high percentiles: time from enqueue to delivery |
+| `dynamic_api.outbox.attempts`, `dead_letters`, `requeued`, `purged` (counters) | for dashboards |
+
+The gauges are refreshed by the delivery worker every `StatisticsInterval` (30 s). Each attempt is traced as a
+`dynamic_api.outbox.deliver` span linked to the trace of the request that enqueued the event.
 
 ## Outcome handlers
 
