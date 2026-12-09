@@ -108,6 +108,9 @@ public sealed class EventDispatchOptions
     /// <summary>The largest accepted payload, in UTF-8 bytes. Default 1 MB.</summary>
     public int MaxPayloadBytes { get; set; } = 1024 * 1024;
 
+    /// <summary>Whether metrics carry the tenant id as a tag. Off by default; spans always carry it.</summary>
+    public bool IncludeTenantInMetrics { get; set; }
+
     /// <summary>Normalizes published event names before lookup (the store matches case-insensitively). Default: trim.</summary>
     public Func<string, string> NormalizeEventName { get; set; } = name => name.Trim();
 }

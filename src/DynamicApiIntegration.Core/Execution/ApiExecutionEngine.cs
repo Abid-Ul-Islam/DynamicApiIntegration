@@ -6,6 +6,7 @@ using DynamicApiIntegration.Core.Abstractions.Stores;
 using DynamicApiIntegration.Core.Auth;
 using DynamicApiIntegration.Core.Exceptions;
 using DynamicApiIntegration.Core.Hooks;
+using DynamicApiIntegration.Core.Telemetry;
 using DynamicApiIntegration.Core.Logging;
 using DynamicApiIntegration.Core.Models;
 using DynamicApiIntegration.Core.Resilience;
@@ -105,7 +106,10 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
         {
             CorrelationId = string.IsNullOrWhiteSpace(request.CorrelationId) ? Guid.NewGuid().ToString("N") : request.CorrelationId,
             Mode = ExecutionModeResolver.Resolve(_d.Options, request.ModeOverride, null, null),
+            Activity = DynamicApiTelemetry.Source.StartActivity("dynamic_api.execute"),
         };
+
+        using var activity = state.Activity;
 
         var tenant = TenantIds.Resolve(request.TenantId, _d.TenantAccessor);
         if (!TenantIds.TryValidate(tenant, out var tenantError))
@@ -115,6 +119,8 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
         }
 
         state.TenantId = tenant;
+        activity?.SetTag(DynamicApiTelemetry.Tags.Tenant, tenant);
+        activity?.SetTag(DynamicApiTelemetry.Tags.Event, request.TriggerEventName);
         try
         {
             await RunAsync(state, cancellationToken).ConfigureAwait(false);
@@ -445,6 +451,8 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
 #pragma warning restore CA1031
         {
             EngineLog.LogWriteFailed(_logger, ex, state.CorrelationId);
+            var tags = DynamicApiTelemetry.Names(state.Endpoint?.Name, state.Subscription?.Name);
+            DynamicApiTelemetry.LogWriteFailures.Add(1, tags);
         }
     }
 
@@ -478,6 +486,7 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
     private ExecutionResult Result(State state, ErrorCategory? category, string? message)
     {
         var last = state.Outcome?.LastAttempt;
+        Record(state, category, last?.StatusCode);
         return new ExecutionResult
         {
             IsSuccess = category is null && (state.Mode == ExecutionMode.Off || state.IsSuccess),
@@ -495,8 +504,50 @@ public sealed partial class ApiExecutionEngine : IApiExecutionEngine
         };
     }
 
+    private void Record(State state, ErrorCategory? category, int? statusCode)
+    {
+        // Only names resolved from stored configuration are used as tags; caller-supplied names are not (cardinality).
+        var endpoint = state.Endpoint?.Name;
+        var subscription = state.Subscription?.Name;
+        var mode = state.Mode.ToString();
+        if (state.Activity is { } activity)
+        {
+            activity.SetTag(DynamicApiTelemetry.Tags.Endpoint, endpoint);
+            activity.SetTag(DynamicApiTelemetry.Tags.Subscription, subscription);
+            activity.SetTag(DynamicApiTelemetry.Tags.Mode, mode);
+            activity.SetTag(DynamicApiTelemetry.Tags.StatusCode, statusCode);
+            DynamicApiTelemetry.SetError(activity, category);
+        }
+
+        var tags = DynamicApiTelemetry.Names(endpoint, subscription);
+        tags.Add(DynamicApiTelemetry.Tags.Mode, mode);
+        if (_d.Options.IncludeTenantInMetrics)
+        {
+            DynamicApiTelemetry.AddIfSet(ref tags, DynamicApiTelemetry.Tags.Tenant, state.TenantId);
+        }
+
+        var outcomeTags = tags;
+        DynamicApiTelemetry.AddIfSet(ref outcomeTags, DynamicApiTelemetry.Tags.StatusClass, DynamicApiTelemetry.StatusClass(statusCode));
+        DynamicApiTelemetry.AddIfSet(ref outcomeTags, DynamicApiTelemetry.Tags.ErrorType, category?.ToString());
+        DynamicApiTelemetry.Executions.Add(1, outcomeTags);
+        DynamicApiTelemetry.ExecutionDuration.Record(_time.GetElapsedTime(state.Started).TotalSeconds, outcomeTags);
+        if (category is { } failed)
+        {
+            var failureTags = tags;
+            failureTags.Add(DynamicApiTelemetry.Tags.ErrorType, failed.ToString());
+            DynamicApiTelemetry.Failures.Add(1, failureTags);
+        }
+
+        if (state.Mode is ExecutionMode.Off or ExecutionMode.Shadow)
+        {
+            DynamicApiTelemetry.Skipped.Add(1, tags);
+        }
+    }
+
     private sealed class State(ExecutionRequest request, long started, DateTimeOffset executedAt)
     {
+        public Activity? Activity { get; init; }
+
         public ExecutionRequest Request { get; } = request;
 
         public long Started { get; } = started;

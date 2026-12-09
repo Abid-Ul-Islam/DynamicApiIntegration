@@ -16,6 +16,9 @@ public sealed class ExecutionOptions
     /// <summary>Whether <see cref="ExecutionRequest.ModeOverride"/> is honored. Default false: callers cannot change the stored mode.</summary>
     public bool AllowRuntimeModeOverride { get; set; }
 
+    /// <summary>Whether metrics carry the tenant id as a tag. Off by default to bound cardinality; spans always carry it.</summary>
+    public bool IncludeTenantInMetrics { get; set; }
+
     /// <summary>Template rendering options (missing token behavior and limits).</summary>
     public TemplateRenderOptions RenderOptions { get; set; } = new();
 

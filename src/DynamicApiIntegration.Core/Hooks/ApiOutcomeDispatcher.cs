@@ -100,6 +100,12 @@ public sealed partial class ApiOutcomeDispatcher : IApiOutcomeDispatcher
         }
 
         var errors = new List<OutcomeHookError>();
+        using var activity = Telemetry.DynamicApiTelemetry.Source.StartActivity("dynamic_api.hooks");
+        activity?.SetTag(Telemetry.DynamicApiTelemetry.Tags.Endpoint, context.Endpoint.Name);
+        activity?.SetTag(Telemetry.DynamicApiTelemetry.Tags.Subscription, context.Subscription.Name);
+        activity?.SetTag(Telemetry.DynamicApiTelemetry.Tags.Callback, context is ApiSuccessContext ? "success" : "failure");
+        var metricTags = Telemetry.DynamicApiTelemetry.Names(context.Endpoint.Name, context.Subscription.Name);
+        metricTags.Add(Telemetry.DynamicApiTelemetry.Tags.Callback, context is ApiSuccessContext ? "success" : "failure");
         var callback = context is ApiSuccessContext ? "success" : "failure";
         var scope = _scopes.CreateAsyncScope();
         await using (scope.ConfigureAwait(false))
@@ -112,6 +118,8 @@ public sealed partial class ApiOutcomeDispatcher : IApiOutcomeDispatcher
                     continue;
                 }
 
+                var handlerStarted = _time.GetTimestamp();
+                var errorsBefore = errors.Count;
                 using var timeout = new CancellationTokenSource(_options.HandlerTimeout, _time);
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
                 try
@@ -137,7 +145,20 @@ public sealed partial class ApiOutcomeDispatcher : IApiOutcomeDispatcher
                 {
                     errors.Add(Error(registration, callback, ex));
                 }
+                finally
+                {
+                    Telemetry.DynamicApiTelemetry.HookDuration.Record(_time.GetElapsedTime(handlerStarted).TotalSeconds, metricTags);
+                    if (errors.Count > errorsBefore)
+                    {
+                        Telemetry.DynamicApiTelemetry.HookErrors.Add(1, metricTags);
+                    }
+                }
             }
+        }
+
+        if (errors.Count > 0)
+        {
+            activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, $"{errors.Count} handler(s) failed");
         }
 
         return errors;

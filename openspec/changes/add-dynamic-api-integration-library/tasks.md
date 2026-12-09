@@ -61,7 +61,7 @@
 
 ## 10. Observability (observability)
 
-- [ ] 10.1 Add `ActivitySource` spans and `Meter` instruments with the allowed tag set (tenant tag on metrics only when opted in); verify with an `ActivityListener`/`MeterListener` test the span nesting and that no URL query or correlation id is used as a tag
+- [x] 10.1 Add `ActivitySource` spans and `Meter` instruments with the allowed tag set (tenant tag on metrics only when opted in); verify with an `ActivityListener`/`MeterListener` test the span nesting and that no URL query or correlation id is used as a tag
 
 ## 11. DI registration and docs
 

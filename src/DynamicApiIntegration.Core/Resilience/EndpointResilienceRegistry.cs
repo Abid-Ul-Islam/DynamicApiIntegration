@@ -29,8 +29,9 @@ public sealed class EndpointResilienceRegistry
     /// <summary>Gets the pipeline for an endpoint and tenant.</summary>
     /// <param name="endpointId">The endpoint id.</param>
     /// <param name="tenantId">The executing tenant, or null.</param>
-    public ResiliencePipeline<AttemptOutcome> Get(Guid endpointId, string? tenantId) =>
-        _pipelines.GetOrAdd((tenantId ?? string.Empty, endpointId), _ => new Lazy<ResiliencePipeline<AttemptOutcome>>(Build)).Value;
+    /// <param name="endpointName">The endpoint name, used only as a metric tag for circuit state changes.</param>
+    public ResiliencePipeline<AttemptOutcome> Get(Guid endpointId, string? tenantId, string? endpointName = null) =>
+        _pipelines.GetOrAdd((tenantId ?? string.Empty, endpointId), _ => new Lazy<ResiliencePipeline<AttemptOutcome>>(() => Build(endpointName))).Value;
 
     /// <summary>Whether an attempt outcome counts as a failure for the circuit breaker: no response, 408, 429 or 5xx.</summary>
     /// <param name="outcome">The outcome.</param>
@@ -45,7 +46,15 @@ public sealed class EndpointResilienceRegistry
         };
     }
 
-    private ResiliencePipeline<AttemptOutcome> Build()
+    private static ValueTask CircuitChanged(string? endpointName, string state)
+    {
+        var tags = Telemetry.DynamicApiTelemetry.Names(endpointName, null);
+        tags.Add(Telemetry.DynamicApiTelemetry.Tags.CircuitState, state);
+        Telemetry.DynamicApiTelemetry.CircuitStateChanges.Add(1, tags);
+        return ValueTask.CompletedTask;
+    }
+
+    private ResiliencePipeline<AttemptOutcome> Build(string? endpointName)
     {
         var builder = new ResiliencePipelineBuilder<AttemptOutcome> { TimeProvider = _time };
         var breaker = _options.CircuitBreaker;
@@ -58,6 +67,9 @@ public sealed class EndpointResilienceRegistry
                 MinimumThroughput = breaker.MinimumThroughput,
                 BreakDuration = breaker.BreakDuration,
                 ShouldHandle = args => ValueTask.FromResult(args.Outcome.Result is { } result && IsBreakerFailure(result)),
+                OnOpened = _ => CircuitChanged(endpointName, "Open"),
+                OnHalfOpened = _ => CircuitChanged(endpointName, "HalfOpen"),
+                OnClosed = _ => CircuitChanged(endpointName, "Closed"),
             });
         }
 

@@ -4,6 +4,7 @@ using DynamicApiIntegration.Core.Abstractions;
 using DynamicApiIntegration.Core.Abstractions.Stores;
 using DynamicApiIntegration.Core.Conditions;
 using DynamicApiIntegration.Core.Models;
+using DynamicApiIntegration.Core.Telemetry;
 using DynamicApiIntegration.Core.Tenancy;
 using DynamicApiIntegration.Core.Validation;
 using Microsoft.Extensions.Logging;
@@ -86,10 +87,14 @@ public sealed partial class ApiEventDispatcher : IApiEventDispatcher
         var eventName = string.IsNullOrWhiteSpace(request.EventName) ? string.Empty : _options.NormalizeEventName(request.EventName);
         var correlationId = string.IsNullOrWhiteSpace(request.CorrelationId) ? Guid.NewGuid().ToString("N") : request.CorrelationId;
         var depth = EventCascade.CurrentDepth is { } running ? Math.Max(running + 1, request.CascadeDepth) : request.CascadeDepth;
+        using var activity = DynamicApiTelemetry.Source.StartActivity("dynamic_api.dispatch");
+        activity?.SetTag(DynamicApiTelemetry.Tags.Event, eventName);
+        activity?.SetTag("dynamic_api.cascade_depth", depth);
 
         TriggerDispatchResult Fail(string message)
         {
             DispatchLog.Rejected(_logger, eventName, correlationId, message);
+            DynamicApiTelemetry.SetError(activity, ErrorCategory.TriggerEvaluation);
             return new TriggerDispatchResult
             {
                 EventName = eventName,
@@ -166,7 +171,7 @@ public sealed partial class ApiEventDispatcher : IApiEventDispatcher
                 }
             }
 
-            return new TriggerDispatchResult
+            var result = new TriggerDispatchResult
             {
                 EventName = eventName,
                 CorrelationId = correlationId,
@@ -176,6 +181,38 @@ public sealed partial class ApiEventDispatcher : IApiEventDispatcher
                 Executions = dispatch.Outcomes.OfType<TriggerExecution>().ToList(),
                 Errors = dispatch.Outcomes.OfType<TriggerError>().ToList(),
             };
+            Record(activity, result, tenant);
+            return result;
+        }
+    }
+
+    private void Record(System.Diagnostics.Activity? activity, TriggerDispatchResult result, string? tenant)
+    {
+        activity?.SetTag(DynamicApiTelemetry.Tags.Tenant, tenant);
+        activity?.SetTag("dynamic_api.triggers.matched", result.Matched.Count);
+        activity?.SetTag("dynamic_api.triggers.executed", result.Executions.Count);
+        if (result.Errors.Count > 0)
+        {
+            activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, $"{result.Errors.Count} trigger error(s)");
+        }
+
+        var tags = default(System.Diagnostics.TagList);
+        tags.Add(DynamicApiTelemetry.Tags.Event, result.EventName);
+        if (_options.IncludeTenantInMetrics)
+        {
+            DynamicApiTelemetry.AddIfSet(ref tags, DynamicApiTelemetry.Tags.Tenant, tenant);
+        }
+
+        if (result.Matched.Count > 0)
+        {
+            DynamicApiTelemetry.TriggerMatches.Add(result.Matched.Count, tags);
+        }
+
+        foreach (var reason in result.Skipped.GroupBy(s => s.Reason))
+        {
+            var skipTags = tags;
+            skipTags.Add(DynamicApiTelemetry.Tags.SkipReason, reason.Key.ToString());
+            DynamicApiTelemetry.TriggerSkips.Add(reason.Count(), skipTags);
         }
     }
 

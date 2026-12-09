@@ -90,7 +90,7 @@ public sealed class ResilientRequestExecutor
         var attemptTimeout = TimeSpan.FromSeconds(Math.Max(1, subscription.TimeoutSeconds ?? endpoint.DefaultTimeoutSeconds));
         var maxRetries = Math.Max(0, subscription.GetEffectiveMaxRetryCount());
         var budget = _options.ExecutionBudget ?? Min(attemptTimeout * (maxRetries + 1), _options.MaxExecutionBudget);
-        var pipeline = _registry.Get(endpoint.Id, tenantId);
+        var pipeline = _registry.Get(endpoint.Id, tenantId, endpoint.Name);
         var started = _time.GetTimestamp();
         var attempts = new List<AttemptSummary>();
         var delayBefore = TimeSpan.Zero;
@@ -101,6 +101,10 @@ public sealed class ResilientRequestExecutor
             var timeout = Min(attemptTimeout, remaining);
             var attemptStarted = _time.GetTimestamp();
             AttemptOutcome outcome;
+            using var activity = Telemetry.DynamicApiTelemetry.Source.StartActivity("dynamic_api.attempt");
+            activity?.SetTag(Telemetry.DynamicApiTelemetry.Tags.Endpoint, endpoint.Name);
+            activity?.SetTag(Telemetry.DynamicApiTelemetry.Tags.Subscription, subscription.Name);
+            activity?.SetTag(Telemetry.DynamicApiTelemetry.Tags.Attempt, number);
             try
             {
                 outcome = await pipeline.ExecuteAsync(
@@ -110,26 +114,26 @@ public sealed class ResilientRequestExecutor
             }
             catch (BrokenCircuitException ex)
             {
+                Telemetry.DynamicApiTelemetry.SetError(activity, Models.ErrorCategory.CircuitOpen);
                 return Stop(attempts, null, Models.ErrorCategory.CircuitOpen, "The circuit for this endpoint is open; the request was not sent. " + ex.Message);
             }
             catch (RateLimiterRejectedException)
             {
+                Telemetry.DynamicApiTelemetry.SetError(activity, Models.ErrorCategory.Throttled);
                 return Stop(attempts, null, Models.ErrorCategory.Throttled, "The endpoint's concurrency limit was reached; the request was not sent.");
             }
 
             attempts.Add(new AttemptSummary(number, outcome.StatusCode, outcome.ErrorCategory, outcome.Exception?.GetType().Name, _time.GetElapsedTime(attemptStarted), delayBefore));
 
-            SuccessEvaluation? evaluation = null;
-            if (outcome.StatusCode is { } status)
+            var evaluation = outcome.StatusCode is { } status ? SuccessEvaluator.Evaluate(subscription, status, outcome.Body) : null;
+            var succeeded = evaluation?.IsSuccess == true;
+            var category = outcome.ErrorCategory ?? Models.ErrorCategory.HttpError;
+            RecordAttempt(activity, endpoint, subscription, outcome.StatusCode, succeeded ? null : category);
+            if (succeeded)
             {
-                evaluation = SuccessEvaluator.Evaluate(subscription, status, outcome.Body);
-                if (evaluation.IsSuccess)
-                {
-                    return new ResilientOutcome { IsSuccess = true, LastAttempt = outcome, Attempts = attempts };
-                }
+                return new ResilientOutcome { IsSuccess = true, LastAttempt = outcome, Attempts = attempts };
             }
 
-            var category = outcome.ErrorCategory ?? Models.ErrorCategory.HttpError;
             var message = outcome.ErrorMessage ?? evaluation?.FailureReason;
             if (number > maxRetries || !RetryPolicy.IsRetryable(subscription, outcome, _options.DefaultRetryStatusCodes))
             {
@@ -148,8 +152,20 @@ public sealed class ResilientRequestExecutor
                 return Stop(attempts, outcome, Models.ErrorCategory.Timeout, $"{message} The execution budget ({budget.TotalSeconds:0.###} s) does not allow another attempt.");
             }
 
+            Telemetry.DynamicApiTelemetry.Retries.Add(1, Telemetry.DynamicApiTelemetry.Names(endpoint.Name, subscription.Name));
+            activity?.Dispose();
             await delay(delayBefore, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private static void RecordAttempt(System.Diagnostics.Activity? activity, ApiEndpoint endpoint, ApiSubscription subscription, int? statusCode, ErrorCategory? category)
+    {
+        activity?.SetTag(Telemetry.DynamicApiTelemetry.Tags.StatusCode, statusCode);
+        Telemetry.DynamicApiTelemetry.SetError(activity, category);
+        var tags = Telemetry.DynamicApiTelemetry.Names(endpoint.Name, subscription.Name);
+        Telemetry.DynamicApiTelemetry.AddIfSet(ref tags, Telemetry.DynamicApiTelemetry.Tags.StatusClass, Telemetry.DynamicApiTelemetry.StatusClass(statusCode));
+        Telemetry.DynamicApiTelemetry.AddIfSet(ref tags, Telemetry.DynamicApiTelemetry.Tags.ErrorType, category?.ToString());
+        Telemetry.DynamicApiTelemetry.Attempts.Add(1, tags);
     }
 
     private static ResilientOutcome Stop(List<AttemptSummary> attempts, AttemptOutcome? last, ErrorCategory category, string? message) =>
