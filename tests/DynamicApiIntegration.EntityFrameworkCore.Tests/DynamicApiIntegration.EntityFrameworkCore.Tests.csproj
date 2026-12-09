@@ -6,6 +6,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Xunit.SkippableFact" />
     <PackageReference Include="Testcontainers.MsSql" />
+    <PackageReference Include="WireMock.Net" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
   <!-- EF Core 8 on net8.0 (the oldest supported), EF Core 10 on net10.0. -->
