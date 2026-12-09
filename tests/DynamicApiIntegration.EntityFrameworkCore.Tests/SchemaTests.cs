@@ -127,5 +127,17 @@ public class SchemaTests
         await using var query = database.CreateContext();
         var cutoff = DateTimeOffset.UtcNow.AddDays(-30);
         Assert.Equal(["a"], await query.ExecutionLogs.Where(l => l.ExecutedAtUtc < cutoff).Select(l => l.CorrelationId).ToListAsync());
+
+        var connection = query.Database.GetDbConnection();
+        await using var explain = connection.CreateCommand();
+        explain.CommandText = "EXPLAIN QUERY PLAN SELECT \"Id\" FROM \"ExecutionLogs\" WHERE \"ExecutedAtUtc\" < 0";
+        await using var reader = await explain.ExecuteReaderAsync();
+        var plan = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            plan.Add(reader.GetString(3));
+        }
+
+        Assert.Contains(plan, step => step.Contains("USING", StringComparison.Ordinal) && step.Contains("INDEX", StringComparison.Ordinal) && step.Contains("ExecutedAtUtc<", StringComparison.Ordinal));
     }
 }

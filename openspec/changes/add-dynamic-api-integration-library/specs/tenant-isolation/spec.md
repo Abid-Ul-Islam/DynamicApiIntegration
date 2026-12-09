@@ -19,6 +19,7 @@ A tenant id SHALL be a non-empty string of at most 64 characters with no control
 #### Scenario: Invalid tenant id
 - **WHEN** an execution request carries a tenant id containing a newline
 - **THEN** it is rejected with error category `Configuration` before any lookup
+- **AND** no log record is written, because the record could not be attributed to a tenant
 
 ### Requirement: Tenant supplied per call or from an ambient accessor
 Execution requests and event publishes SHALL accept a tenant id. When none is given, the library SHALL use an optional consumer-registered tenant context accessor. An explicit tenant id SHALL win over the accessor.

@@ -175,4 +175,37 @@ public sealed class EngineHookTests : IDisposable
         Assert.Equal(ErrorCategory.Configuration, context.ErrorCategory);
         Assert.Empty(h.Server.LogEntries);
     }
+
+    [Theory]
+    [InlineData(AuthType.Bearer, "tok-123")]
+    [InlineData(AuthType.ApiKeyQuery, "key&456")]
+    public async Task Unauthorized_response_leaks_no_credential(AuthType auth, string secret)
+    {
+        using var h = Harness(s => s.AddApiOutcomeHandler<BothHandler>("CreateOrder"), out var recorder);
+        h.Server.ResetMappings();
+        h.Server.Given(Request.Create().UsingAnyMethod()).RespondWith(Response.Create().WithStatusCode(401).WithBody("unauthorized"));
+        h.AddSubscription(h.AddEndpoint(auth: auth));
+
+        var result = await h.Execute();
+
+        Assert.Equal(401, result.StatusCode);
+        Assert.Single(h.Sent);
+        var context = Assert.IsType<ApiFailureContext>(Assert.Single(recorder.Contexts));
+        foreach (var text in Texts(Assert.Single(h.Store.Logs)).Concat(Texts(context)).Concat(Texts(result)))
+        {
+            Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+            Assert.DoesNotContain(Uri.EscapeDataString(secret), text, StringComparison.Ordinal);
+        }
+    }
+
+    private static IEnumerable<string> Texts(object value) =>
+        value.GetType().GetProperties()
+            .Select(p => p.GetValue(value))
+            .SelectMany(v => v switch
+            {
+                null => [],
+                string s => [s],
+                System.Collections.IEnumerable e => e.Cast<object?>().Select(x => x?.ToString() ?? string.Empty),
+                _ => [v.ToString() ?? string.Empty],
+            });
 }

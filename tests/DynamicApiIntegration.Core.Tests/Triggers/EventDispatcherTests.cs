@@ -475,4 +475,23 @@ public sealed class EventDispatcherTests
             return new ExecutionResult { IsSuccess = true, CorrelationId = request.CorrelationId ?? string.Empty };
         }
     }
+
+    [Fact]
+    public async Task Ambient_tenant_is_used_when_the_publish_names_none()
+    {
+        using var h = new EngineHarness();
+        AddTrigger(h, h.AddSubscription(h.AddEndpoint("AcmeApi", tenant: "acme")), "acme");
+        AddTrigger(h, h.AddSubscription(h.AddEndpoint("GlobexApi", tenant: "globex")), "globex");
+        var d = new ApiEventDispatcher(h.Store, h.Store, h.Engine, validation: h.Options.Validation, tenantAccessor: new AmbientTenant("acme"));
+
+        var result = await Publish(d);
+
+        Assert.Equal("acme", Assert.Single(result.Executions).Name);
+        Assert.Equal("acme", Assert.Single(h.Store.Logs).TenantId);
+    }
+
+    private sealed class AmbientTenant(string tenant) : DynamicApiIntegration.Core.Tenancy.ITenantContextAccessor
+    {
+        public string? TenantId => tenant;
+    }
 }

@@ -191,6 +191,14 @@ public sealed class ApiExecutionEngineTests
         Assert.Equal(ErrorCategory.Configuration, noEndpoint.ErrorCategory);
         Assert.Contains("not found", noEndpoint.ErrorMessage, StringComparison.Ordinal);
         Assert.Empty(h.Sent);
+        Assert.Collection(
+            h.Store.Logs,
+            log =>
+            {
+                Assert.Equal(("Partner", "Nope", ErrorCategory.Configuration), (log.EndpointName, log.SubscriptionName, log.ErrorCategory));
+                Assert.Null(log.ResponseStatusCode);
+            },
+            log => Assert.Equal(("Nope", "CreateOrder", ErrorCategory.Configuration), (log.EndpointName, log.SubscriptionName, log.ErrorCategory)));
     }
 
     [Fact]

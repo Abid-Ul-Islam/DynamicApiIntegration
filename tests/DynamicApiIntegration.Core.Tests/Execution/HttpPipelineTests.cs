@@ -329,4 +329,18 @@ public sealed class HttpPipelineTests : IDisposable
         var second = _server.LogEntries.Single(e => e.RequestMessage!.Path == "/second").RequestMessage!;
         Assert.False(second.Headers!.ContainsKey("Cookie"));
     }
+
+    [Fact]
+    public async Task Untrusted_certificate_fails_as_an_http_error()
+    {
+        using var tls = WireMockServer.Start(new WireMock.Settings.WireMockServerSettings { UseSSL = true });
+        tls.Given(Request.Create().UsingGet()).RespondWith(Response.Create().WithStatusCode(200));
+        var (client, sender) = Create(o => o.ResolveHost = Resolve("partner.test", "127.0.0.1"));
+
+        var outcome = await sender.SendAsync(client, OutboundRequest.Create(HttpMethodType.Get, new Uri($"https://partner.test:{tls.Ports[0]}/"), null, "application/json", Headers()), Timeout, default);
+
+        Assert.Equal(ErrorCategory.HttpError, outcome.ErrorCategory);
+        Assert.Null(outcome.StatusCode);
+        Assert.Empty(tls.LogEntries);
+    }
 }

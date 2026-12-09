@@ -1,0 +1,173 @@
+# capability | scenario | test method(s), comma-separated
+api-execution | Correlation id generated | Generated_correlation_id_is_available_as_a_token, Caller_correlation_id_and_trigger_are_kept
+api-execution | Slash normalization | Slash_normalization
+api-execution | Query merge | Query_merge
+api-execution | GET with payload template | Get_with_body_is_refused_unless_allowed, Get_and_delete_with_payload_template_are_rejected
+api-execution | POST with empty payload | Post_with_empty_payload_sends_no_body
+api-execution | Slow server | Slow_server_times_out
+api-execution | Caller cancels mid-retry | Caller_cancellation_during_backoff_stops_attempts, Caller_cancellation_is_thrown_not_reported_as_timeout
+api-execution | 200 with error body | Ok_status_with_error_body_fails_the_condition
+api-execution | Custom success code | Custom_success_codes
+api-execution | HTTP failure returned, not thrown | Live_failure_logged_with_attempts, Connection_failure_is_an_http_error
+api-execution | Huge response | Huge_streamed_response_keeps_memory_bounded, Oversized_response_body_is_truncated
+api-execution | Retry rebuilds request | Retry_rebuilds_a_complete_request
+ef-core-storage | Core without EF | Core_pulls_in_no_entity_framework_assembly
+ef-core-storage | Duplicate auth via database | Database_rejects_a_second_auth_record_for_an_endpoint
+ef-core-storage | Duplicate shared endpoint name | Duplicate_shared_endpoint_name_is_rejected
+ef-core-storage | Endpoint with subscriptions cannot be deleted | Endpoint_with_subscriptions_cannot_be_deleted_but_its_auth_goes_with_it
+ef-core-storage | Auth record removed with its endpoint | Endpoint_with_subscriptions_cannot_be_deleted_but_its_auth_goes_with_it
+ef-core-storage | Readable mode column | Enums_are_stored_as_their_names
+ef-core-storage | Retention query uses index | Retention_query_on_execution_time_runs, Sqlite_schema_has_the_expected_constraints
+ef-core-storage | Concurrent edits | Second_save_of_a_concurrently_edited_subscription_fails
+ef-core-storage | Disconnected update from a stale copy | Disconnected_update_with_a_stale_stamp_fails
+ef-core-storage | Interceptor missing | Embedded_context_without_concurrency_stamps_fails_start
+ef-core-storage | Embedded with prefix | Embedded_context_uses_schema_and_prefix
+ef-core-storage | Mappings missing | Context_without_mappings_fails_start
+ef-core-storage | Lookup does not track | Store_reads_do_not_track_and_honor_cancellation
+ef-core-storage | Log write does not save application changes | Log_write_does_not_save_the_applications_pending_changes
+ef-core-storage | Context factory missing | Missing_context_factory_fails_start
+ef-core-storage | SQLite tests | Endpoint_lookup_by_id_and_by_name_is_case_insensitive, Shadow_execution_and_event_use_the_database
+ef-core-storage | Tenant ids differing only in case | Sql_server_schema_keeps_null_tenants_unique_and_tenant_ids_exact [SQL Server run needs Docker]
+event-triggers | Two triggers match | Two_triggers_match_and_log_their_trigger
+event-triggers | No triggers | No_triggers_is_an_empty_success
+event-triggers | Shared correlation id | Two_triggers_match_and_log_their_trigger, Event_name_is_case_insensitive
+event-triggers | Case-insensitive match | Event_name_is_case_insensitive
+event-triggers | Condition not satisfied | Condition_not_met_and_missing_field, Condition_not_satisfied
+event-triggers | Missing field | Condition_not_met_and_missing_field
+event-triggers | Malformed condition isolated | Malformed_or_oversized_condition_is_isolated, Depth_and_node_limits
+event-triggers | Map nested field | Two_triggers_match_and_log_their_trigger
+event-triggers | Payload cannot change the tenant | Mapped_tokens_rank_below_caller_tokens_and_cannot_override_tenant
+event-triggers | Order respected | Order_respected, Parallel_group_is_bounded_and_sequential_groups_are_not_parallel
+event-triggers | First execution fails | First_execution_fails_second_still_runs, Engine_exception_is_isolated
+event-triggers | Inactive target | Inactive_target_is_skipped
+event-triggers | Log identifies trigger | Two_triggers_match_and_log_their_trigger
+event-triggers | Recursive trigger loop | Recursive_cascade_stops_at_the_depth_limit, Explicit_cascade_depth_over_limit_is_refused
+event-triggers | Oversized payload | Oversized_payload_runs_nothing, Invalid_payload_json_runs_nothing
+execution-logging | Live failure logged | Live_failure_logged_with_attempts
+execution-logging | Configuration errors logged | Inactive_configuration_is_logged_and_nothing_is_sent
+execution-logging | Unknown names logged | Unknown_endpoint_or_subscription
+execution-logging | Attempts summarized | Live_failure_logged_with_attempts
+execution-logging | Query API key redacted | Query_api_key_redacted, Query_api_key_redacted_in_stored_url
+execution-logging | Nested JSON redaction | Nested_json_redaction
+execution-logging | XML body not logged by default | Xml_body_not_logged_by_default, Xml_body_not_logged_by_default_and_response_body_logging_can_be_disabled
+execution-logging | Response body disabled | Xml_body_not_logged_by_default_and_response_body_logging_can_be_disabled, Request_body_logging_disabled
+execution-logging | Large request truncated | Large_body_truncated_with_indicator
+execution-logging | Log store down | Throwing_log_store_still_returns_the_normal_result
+execution-logging | Exception contains URL | Exception_message_with_url_has_key_redacted
+execution-modes | Subscription inherits endpoint | Precedence_and_cap
+execution-modes | Runtime override | Precedence_and_cap
+execution-modes | Runtime override ignored by default | Precedence_and_cap
+execution-modes | Staging capped at Shadow | Staging_capped_at_shadow_and_override_cannot_escape_cap, Precedence_and_cap
+execution-modes | Override cannot escape cap | Staging_capped_at_shadow_and_override_cannot_escape_cap
+execution-modes | Live call | Live_call
+execution-modes | Shadow writes rendered request | Shadow_renders_and_logs_but_sends_nothing
+execution-modes | Shadow surfaces render errors | Shadow_surfaces_render_errors
+execution-modes | Hooks skipped by default | Shadow_skips_hooks_by_default, Shadow_runs_hooks_when_enabled_including_render_failures
+execution-modes | Off is silent | Off_is_silent, Off_runs_no_hook
+execution-modes | Result reports mode | Live_call, Shadow_renders_and_logs_but_sends_nothing, Off_is_silent
+integration-configuration | Endpoint names are unique | Duplicate_endpoint_name_in_same_tenant_is_rejected, Duplicate_endpoint_name_is_a_configuration_error
+integration-configuration | Invalid timeout rejected | Invalid_timeout_is_rejected_naming_the_field
+integration-configuration | Duplicate auth record rejected | Second_auth_record_for_an_endpoint_is_rejected
+integration-configuration | Missing auth defaults to None | Missing_auth_defaults_to_none, Missing_auth_defaults_to_none_or_is_an_error_when_configured
+integration-configuration | Missing auth configured as error | Missing_auth_configured_as_error
+integration-configuration | Subscription name unique per endpoint | Duplicate_subscription_name_on_one_endpoint_is_rejected
+integration-configuration | Same subscription name under different endpoints | Same_subscription_name_under_different_endpoints_is_accepted
+integration-configuration | Several triggers for one event | Active_triggers_for_an_event_are_returned_in_execution_order, Two_triggers_match_and_log_their_trigger
+integration-configuration | Malformed extra headers JSON | Malformed_extra_headers_json_identifies_subscription_and_field
+integration-configuration | Bad retry status code list | Bad_retry_status_code_list_names_the_invalid_entry
+integration-configuration | Valid configuration passes | Valid_configuration_passes
+integration-configuration | Invalid stored data | Invalid_stored_data_is_a_configuration_error
+integration-configuration | Custom store implementation | Core_pulls_in_no_entity_framework_assembly, Sample_host_starts_and_runs_a_shadow_call_end_to_end
+integration-configuration | Cancellation honored by stores | Cancelled_lookups_throw_OperationCanceledException, Cancellation_during_lookup_sends_nothing
+integration-configuration | Inactive endpoint | Inactive_configuration_is_logged_and_nothing_is_sent
+integration-configuration | Unknown subscription | Unknown_endpoint_or_subscription
+integration-configuration | Kill switch propagates within TTL | Kill_switch_propagates_within_ttl
+integration-configuration | Explicit invalidation | Explicit_invalidation_takes_effect_immediately
+observability | Span hierarchy | Span_hierarchy_for_an_event_with_one_retry
+observability | Off-mode metric | Metrics_use_only_bounded_tags_and_count_off_as_skipped
+observability | URL tag | Span_hierarchy_for_an_event_with_one_retry
+observability | Correlation id excluded | Metrics_use_only_bounded_tags_and_count_off_as_skipped, Span_hierarchy_for_an_event_with_one_retry
+observability | Unknown name not tagged | Unknown_endpoint_name_is_not_a_metric_tag
+outbound-request-safety | HTTP base URL rejected | Http_base_url_rejected_by_default, Https_required_before_anything_is_sent
+outbound-request-safety | Token cannot change host | Token_cannot_change_host_or_leave_base_path, Rendered_path_never_changes_host_or_segment_count
+outbound-request-safety | Path cannot leave the base path | Token_cannot_change_host_or_leave_base_path, Path_leaving_the_base_or_with_fragment_fails
+outbound-request-safety | Host not allowed | Host_allow_list
+outbound-request-safety | Metadata endpoint blocked | Metadata_endpoint_blocked_at_connect_time, Internal_addresses_blocked_by_default
+outbound-request-safety | Allowed internal range | Allowed_internal_range, Allowed_internal_range_proceeds
+outbound-request-safety | Cross-host redirect | Cross_host_redirect_is_not_followed, Same_host_redirect_is_not_followed_either
+outbound-request-safety | Cookie not replayed | Cookies_are_not_stored_or_replayed
+outbound-request-safety | Invalid certificate | Untrusted_certificate_fails_as_an_http_error
+outcome-hooks | Success-only handler | Success_only_handler_ignores_failures
+outcome-hooks | Explicit key shared by two subscriptions | Explicit_key_shared_by_two_subscriptions
+outcome-hooks | Composite key disambiguates | Composite_key_disambiguates
+outcome-hooks | No handler | No_handler_completes_normally
+outcome-hooks | Inactive subscription | Inactive_subscription_runs_the_failure_hook
+outcome-hooks | Caller cancels during hooks | Caller_cancellation_records_the_handlers_that_did_not_run
+outcome-hooks | Failure context contents | Failure_context_after_retries
+outcome-hooks | Two handlers | Handlers_run_by_order_then_registration
+outcome-hooks | Handler throws | Throwing_handler_is_isolated, Throwing_hook_keeps_the_result_and_is_logged
+outcome-hooks | Scoped DbContext in handler | Scoped_dependency_is_disposed_after_the_dispatch, Fresh_scope_per_dispatch_disposed_afterwards
+outcome-hooks | Slow handler | Slow_handler_is_cancelled_and_recorded, Handler_ignoring_its_token_is_still_bounded
+request-authentication | Bearer header set | Bearer_header_set
+request-authentication | Non-ASCII credentials | Basic_with_non_ascii_credentials_uses_utf8
+request-authentication | Custom API key header | Custom_api_key_header
+request-authentication | Existing query preserved | Api_key_query_keeps_existing_parameters_and_encodes_value
+request-authentication | Custom bearer handler | Custom_handler_replaces_built_in
+request-authentication | None adds nothing | None_adds_nothing
+request-authentication | Empty bearer token | Empty_credential_after_resolution_is_an_authentication_error
+request-authentication | Secret reference resolved per execution | Secret_reference_is_resolved_with_tenant_and_field
+request-authentication | Rotated secret picked up | Rotated_secret_is_picked_up_on_the_next_execution
+request-authentication | Resolver failure | Resolver_failure_is_an_authentication_error_naming_the_reference_not_a_value
+request-authentication | Ciphertext copied across tenants | Data_protection_round_trip_is_bound_to_the_owning_tenant
+request-authentication | Literal token without opt-in | Literal_token_without_opt_in_is_a_configuration_error
+request-authentication | Literal token with opt-in | Literal_token_with_opt_in_is_used_and_startup_warning_is_logged
+request-authentication | Auth failure message | Unauthorized_response_leaks_no_credential, Resolved_credentials_never_print_values
+request-headers | Distinct headers from all levels | Distinct_headers_from_all_levels
+request-headers | Subscription replaces endpoint header | Subscription_replaces_endpoint_header_case_insensitively
+request-headers | Repeated header appended | Repeated_header_is_appended
+request-headers | Extra Authorization header ignored | Extra_authorization_header_is_ignored_and_a_warning_is_logged
+request-headers | Host header dropped | Headers_controlled_by_the_http_stack_are_dropped
+request-headers | Content-Type override | Content_type_override_is_set_on_the_body
+request-headers | Token value with CRLF | Token_value_with_crlf_fails_before_sending
+request-headers | Secret partner header | Secret_partner_header_is_resolved_and_redacted
+retry-resilience | Transient 503 then success | Transient_503_then_success
+retry-resilience | Non-retryable status | Non_retryable_status
+retry-resilience | POST without idempotency key | Post_without_idempotency_key_is_not_retried, Post_without_key_is_sent_once_and_carries_no_key
+retry-resilience | Same key across retries | Same_key_across_retries
+retry-resilience | Exponential without jitter | Exponential_without_jitter
+retry-resilience | Retry-After within cap | Retry_after_within_cap_sets_the_next_delay
+retry-resilience | Retry-After over cap | Retry_after_over_cap_stops_retrying
+retry-resilience | Budget exhausted | Budget_exhausted_stops_with_timeout
+retry-resilience | 200 with error body | Success_condition_failure_on_200_is_not_retried
+retry-resilience | Circuit opens | Circuit_opens_and_fails_fast_without_sending
+retry-resilience | Half-open probe | Half_open_allows_one_probe_whose_success_closes_the_circuit
+retry-resilience | Client errors do not open the circuit | Client_errors_do_not_open_the_circuit, Breaker_failure_classification
+retry-resilience | Circuit opens mid-retry | Circuit_opening_mid_retry_stops_the_retries
+retry-resilience | Limit reached | Concurrency_limit_reached_with_full_queue_is_throttled
+tenant-isolation | Single-tenant usage unchanged | Single_tenant_configuration_needs_no_tenant_setup, Live_call
+tenant-isolation | Invalid tenant id | Invalid_tenant_id_rejected_before_lookup, Invalid_tenant_ids_are_rejected
+tenant-isolation | Ambient tenant | Ambient_tenant_is_used_when_the_publish_names_none, Execution_by_id_and_ambient_tenant
+tenant-isolation | Event does not cross tenants | Event_does_not_cross_tenants
+tenant-isolation | Tenant request cannot see other tenant's endpoint by name | Tenant_cannot_see_another_tenants_endpoint_by_name, Other_tenants_endpoint_is_not_visible_by_name
+tenant-isolation | Untenanted request ignores tenant records | Untenanted_request_ignores_tenant_records
+tenant-isolation | Global integration for all tenants | Shared_trigger_runs_for_every_tenant_with_tenant_token
+tenant-isolation | Tenant override of shared endpoint | Tenant_endpoint_overrides_shared_endpoint_with_same_name, Shared_endpoint_runs_for_tenants_and_tenant_override_wins
+tenant-isolation | Trigger pointing at another tenant's subscription | Trigger_pointing_at_another_tenants_subscription_is_rejected, Trigger_pointing_at_another_tenants_subscription_never_runs
+tenant-isolation | Guessing another tenant's subscription id | Probing_another_tenants_subscription_id_looks_like_a_missing_id, Tenant_cannot_probe_another_tenants_records_by_id
+tenant-isolation | Same name in two tenants | Same_endpoint_name_in_two_tenants_is_accepted
+tenant-isolation | Tenant-specific secret | Tenant_token_and_tenant_specific_secret
+tenant-isolation | One tenant's partner is down | Open_circuit_for_acme_does_not_block_globex_on_a_shared_endpoint
+tenant-isolation | Default metrics | Tenant_metric_tag_only_when_opted_in
+token-templating | Nested path with format | Nested_path_with_format
+token-templating | Caller value wins | Caller_value_wins_over_resolver
+token-templating | Correlation id token | Generated_correlation_id_is_available_as_a_token
+token-templating | Resolver not called for supplied token | Resolvers_receive_only_missing_names_and_the_context
+token-templating | Resolver failure | Resolver_failure_is_a_token_resolution_error
+token-templating | Path traversal neutralized | Path_traversal_is_neutralized, Dot_segments_from_values_are_rejected
+token-templating | JSON quote escaped | Json_quote_is_escaped, Rendered_json_always_parses_and_strings_round_trip
+token-templating | Value containing a placeholder | Value_containing_a_placeholder_is_output_literally, Placeholder_syntax_in_values_is_never_evaluated
+token-templating | Throw lists all missing tokens | Throw_lists_all_missing_tokens
+token-templating | Null in JSON value position | Null_in_json_value_position_is_json_null
+token-templating | Bad format specifier | Bad_format_specifier_names_token_and_specifier
+token-templating | Oversized payload | Oversized_output_fails, Default_size_limit_is_one_megabyte
+token-templating | Sensitive path token | Sensitive_path_token_is_redacted_in_logged_text
