@@ -36,7 +36,7 @@ public sealed partial class DynamicApiStartupValidator : IHostedService
         var errors = _options.Validate().ToList();
         errors.AddRange(s_stores
             .Where(t => !_services.IsService(t))
-            .Select(t => $"No {t.Name} is registered. Call UseStore<T>() on the builder (or add the EF Core package's AddEntityFrameworkStores()).") );
+            .Select(t => $"No {t.Name} is registered. Call UseStore<T>() on the builder (or add the EF Core package's AddDynamicApiEntityFrameworkStores()).") );
         if (errors.Count > 0)
         {
             throw new InvalidOperationException("DynamicApiIntegration is misconfigured:" + Environment.NewLine + string.Join(Environment.NewLine, errors.Select(e => " - " + e)));

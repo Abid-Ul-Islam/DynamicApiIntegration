@@ -1,0 +1,382 @@
+# DynamicApiIntegration
+
+Call third-party HTTP APIs from configuration stored in your database instead of hand-written client code. Endpoints,
+credentials, request templates and event triggers are data; the library renders each request safely, sends it with
+retries and a circuit breaker, logs a redacted record of every call, and reports the outcome to your handlers.
+
+> **Preview (0.x): delivery is at-most-once.** An execution or event dispatch runs inside the calling process. If the
+> process crashes or restarts while a call is being dispatched, that call can be lost, and nothing replays it. Do not
+> rely on this library alone for calls that must happen (payments, fulfilment) until the transactional outbox ships;
+> version 1.0 will not be released without it. Until then, keep your own record of work that must be sent and
+> re-publish it after a failure.
+
+Targets .NET 8 and .NET 10. MIT licensed.
+
+## Contents
+
+- [Install](#install)
+- [Quick start](#quick-start)
+- [How configuration is modelled](#how-configuration-is-modelled)
+- [Execution modes](#execution-modes)
+- [Secrets](#secrets)
+- [Multi-tenant applications and shared configuration](#multi-tenant-applications-and-shared-configuration)
+- [Secure defaults and how to relax them](#secure-defaults-and-how-to-relax-them)
+- [Retries, idempotency and the circuit breaker](#retries-idempotency-and-the-circuit-breaker)
+- [Event triggers](#event-triggers)
+- [Outcome handlers](#outcome-handlers)
+- [Execution logs](#execution-logs)
+- [Observability](#observability)
+- [Configuration write access is privileged](#configuration-write-access-is-privileged)
+
+## Install
+
+```shell
+dotnet add package DynamicApiIntegration.Core
+```
+
+## Quick start
+
+Register the library, a store for the configuration, and optionally outcome handlers. Then execute subscriptions
+directly or publish events.
+
+<!-- quickstart -->
+```csharp
+using DynamicApiIntegration.Core.Abstractions;
+using DynamicApiIntegration.Core.DependencyInjection;
+using DynamicApiIntegration.Core.Hooks;
+using DynamicApiIntegration.Core.Models;
+using DynamicApiIntegration.Core.Triggers;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MyApp;
+
+public static class IntegrationSetup
+{
+    public static IServiceCollection AddPartnerIntegrations(this IServiceCollection services)
+    {
+        services
+            .AddDynamicApiIntegration(options =>
+            {
+                // Start in Shadow: requests are fully built and logged, but nothing is sent.
+                options.Execution.MaxAllowedExecutionMode = ExecutionMode.Shadow;
+            })
+            .UseStore<MyIntegrationStore>()                          // your store, or the EF Core package
+            .AddOutcomeHandler<CreateOrderOutcomeHandler>("CreateOrder");
+        return services;
+    }
+}
+
+public sealed class OrderService(IApiExecutionEngine engine, IApiEventDispatcher events)
+{
+    // Run one subscription directly...
+    public Task<ExecutionResult> SendOrderAsync(int orderId, CancellationToken cancellationToken) =>
+        engine.ExecuteAsync(
+            new ExecutionRequest
+            {
+                EndpointName = "Partner",
+                SubscriptionName = "CreateOrder",
+                Tokens = new Dictionary<string, object?> { ["OrderId"] = orderId },
+            },
+            cancellationToken);
+
+    // ...or publish an event and let the stored triggers decide what to call.
+    public Task<TriggerDispatchResult> OrderCreatedAsync(string orderJson, CancellationToken cancellationToken) =>
+        events.PublishAsync(new EventPublishRequest { EventName = "Order.Created", Payload = orderJson }, cancellationToken);
+}
+
+public sealed class CreateOrderOutcomeHandler : IApiOutcomeHandler
+{
+    public ValueTask OnFailureAsync(ApiFailureContext context, CancellationToken cancellationToken)
+    {
+        // Alert, compensate or schedule a retry. Exceptions here never change the execution result.
+        return ValueTask.CompletedTask;
+    }
+}
+```
+
+`MyIntegrationStore` is your implementation of the store interfaces (`IEndpointStore`, `IEndpointAuthStore`,
+`ISubscriptionStore`, `ITriggerStore`, `IExecutionLogStore`); `UseStore<T>()` registers it for every interface it
+implements. The library checks its settings and stores when the host starts and stops start-up with a message naming
+the setting to change.
+
+Results are returned, not thrown: check `ExecutionResult.IsSuccess` and `ErrorCategory` (`Configuration`,
+`TokenResolution`, `Authentication`, `TriggerEvaluation`, `Timeout`, `HttpError`, `CircuitOpen`, `Throttled`,
+`UnhandledException`). Only cancellation by your own token throws.
+
+## How configuration is modelled
+
+| Record | Holds |
+| --- | --- |
+| `ApiEndpoint` | Name, base URL, default timeout, execution mode, active flag, optional tenant. |
+| `EndpointAuth` | One per endpoint: `None`, `Bearer`, `Basic`, `ApiKeyHeader` or `ApiKeyQuery`, with secret references. |
+| `ApiSubscription` | One operation on an endpoint: method, relative path, query and payload templates, extra headers, retries, success rules, logging flags. |
+| `ApiTrigger` | Runs a subscription when an event is published, optionally only when a JSON condition matches. |
+| `ApiExecutionLog` | One record per execution, written by the library. |
+
+Templates use `{{Token}}` placeholders in the relative path, query, payload and header values: `{{OrderId}}`,
+`{{Customer.Address.PostalCode}}`, `{{Items[0].Sku}}`, `{{CreatedDate:yyyy-MM-dd}}`. Values are escaped for where they
+appear (path segment, query, JSON string or value, header), and substituted text is never evaluated again. Token values
+come from, lowest to highest precedence: registered `ITokenResolver`s, values mapped from an event payload, and the
+tokens passed by the caller. `{{TenantId}}` and `{{CorrelationId}}` are always available. Mark tokens as sensitive
+(`ExecutionRequest.SensitiveTokens`) to have them redacted in logs, telemetry and handler contexts.
+
+## Execution modes
+
+| Mode | Behaviour |
+| --- | --- |
+| `Live` | Builds and sends the request; logs it; runs outcome handlers. |
+| `Shadow` | Builds the full request, resolves secrets and checks the outbound policy, logs it, but sends nothing. Outcome handlers run only if the subscription sets `ExecuteOutcomeHooksInShadowMode`. |
+| `Off` | Does nothing and logs nothing; returns success. |
+
+The mode comes from the request override (only if `Execution.AllowRuntimeModeOverride` is on), then the subscription,
+then the endpoint, then `Execution.DefaultExecutionMode`, and is capped at `Execution.MaxAllowedExecutionMode`. Set the
+cap to `Shadow` in staging so that no environment can send live traffic by accident.
+
+## Secrets
+
+Credential fields of an auth record marked `ResolveSecretsViaResolver` hold *references*, resolved on every execution
+through `ISecretResolver`. The default resolver understands `env:NAME` (environment variable) and
+`config:Section:Key` (`IConfiguration`, so user secrets and configuration providers work). Literal credentials are
+refused unless you set `Authentication.AllowPlainTextCredentials`.
+
+To keep ciphertext in the database instead, use ASP.NET Core Data Protection: call `services.AddDataProtection()` and
+`.UseDataProtectionSecretResolver()`. Values are protected per owning tenant, so one tenant's ciphertext cannot be used
+by another.
+
+Resolvers receive a `SecretReference` with the reference text, the field, the endpoint name, the executing tenant and
+the tenant that owns the auth record (`OwnerTenantId`). Scope secret names by `OwnerTenantId` so that a tenant can only
+reach its own secrets. The resolver is called on every execution; cache briefly inside it if your secret store is slow
+or rate-limited.
+
+These samples are not compiled with the library; they need the Azure or AWS SDK packages.
+
+**Azure Key Vault** (`Azure.Security.KeyVault.Secrets`):
+
+```csharp
+public sealed class KeyVaultSecretResolver(SecretClient client) : ISecretResolver
+{
+    // Stored value: "kv:partner-api-token". Secrets of tenant "acme" are named "acme--partner-api-token".
+    public async ValueTask<string?> ResolveAsync(SecretReference reference, CancellationToken cancellationToken)
+    {
+        if (!reference.Reference.StartsWith("kv:", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Unsupported secret reference for {reference.Field}.");
+        }
+
+        var name = reference.Reference["kv:".Length..];
+        if (reference.OwnerTenantId is { } tenant)
+        {
+            name = $"{tenant}--{name}";
+        }
+
+        try
+        {
+            KeyVaultSecret secret = await client.GetSecretAsync(name, cancellationToken: cancellationToken);
+            return secret.Value;
+        }
+        catch (RequestFailedException ex) when (ex.Status == 404)
+        {
+            return null; // reported as an Authentication failure before anything is sent
+        }
+    }
+}
+
+// Registration
+services.AddSingleton(new SecretClient(new Uri("https://my-vault.vault.azure.net/"), new DefaultAzureCredential()));
+services.AddDynamicApiIntegration().UseSecretResolver<KeyVaultSecretResolver>();
+```
+
+**AWS Secrets Manager** (`AWSSDK.SecretsManager`):
+
+```csharp
+public sealed class SecretsManagerResolver(IAmazonSecretsManager client) : ISecretResolver
+{
+    // Stored value: "aws:partner/api-token". Secrets of tenant "acme" live under "acme/partner/api-token".
+    public async ValueTask<string?> ResolveAsync(SecretReference reference, CancellationToken cancellationToken)
+    {
+        if (!reference.Reference.StartsWith("aws:", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Unsupported secret reference for {reference.Field}.");
+        }
+
+        var id = reference.Reference["aws:".Length..];
+        if (reference.OwnerTenantId is { } tenant)
+        {
+            id = $"{tenant}/{id}";
+        }
+
+        try
+        {
+            var response = await client.GetSecretValueAsync(new GetSecretValueRequest { SecretId = id }, cancellationToken);
+            return response.SecretString;
+        }
+        catch (ResourceNotFoundException)
+        {
+            return null;
+        }
+    }
+}
+
+// Registration
+services.AddAWSService<IAmazonSecretsManager>();
+services.AddDynamicApiIntegration().UseSecretResolver<SecretsManagerResolver>();
+```
+
+## Multi-tenant applications and shared configuration
+
+Single-tenant applications can ignore this section: leave every `TenantId` null.
+
+Endpoints, subscriptions and triggers carry an optional `TenantId`. Every lookup is limited to the tenant of the
+request, so a tenant can neither run nor discover another tenant's configuration (an id from another tenant behaves
+exactly like an id that does not exist). Publishing `Order.Created` for tenant `acme` runs only Acme's triggers, with
+Acme's endpoints and credentials.
+
+The tenant comes from `ExecutionRequest.TenantId` / `EventPublishRequest.TenantId`, or, when not given, from an
+`ITenantContextAccessor` you register:
+
+```csharp
+public sealed class HttpTenantAccessor(IHttpContextAccessor http) : ITenantContextAccessor
+{
+    public string? TenantId => http.HttpContext?.User.FindFirst("tenant")?.Value;
+}
+
+services.AddDynamicApiIntegration().UseTenantAccessor<HttpTenantAccessor>();
+```
+
+**Shared configuration.** With `options.Execution.Validation.EnableSharedConfiguration = true`, records with a null
+tenant are shared: a tenant request also sees them, for example an internal analytics endpoint and a shared trigger
+that posts every tenant's events with `{{TenantId}}` in the payload. When a tenant has its own endpoint with the same
+name as a shared one, the tenant's own endpoint is used. A trigger can only target a subscription of its own tenant
+or a shared one. Circuit breakers and concurrency limits are kept per tenant, so one tenant's failures never open the
+circuit for another.
+
+Metrics do not carry the tenant id unless you set `Execution.IncludeTenantInMetrics` (and `Events.IncludeTenantInMetrics`);
+spans always carry it.
+
+## Secure defaults and how to relax them
+
+The defaults are chosen so that a misconfigured row cannot turn the application into an open proxy, leak credentials or
+duplicate payments.
+
+| Default | To change it |
+| --- | --- |
+| Only `https` URLs are called. | `OutboundSafety.InsecureHttpHosts.Add("localhost")` for specific hosts (preferred), or `OutboundSafety.AllowInsecureHttp = true` (logs a warning at start-up). |
+| Loopback, private, link-local, multicast and other internal addresses are blocked, checked against the resolved IP when connecting (so DNS rebinding does not help). | `OutboundSafety.AllowedInternalRanges.Add("10.20.0.0/16")`. |
+| Any public host may be called. | Restrict with `OutboundSafety.AllowedHosts.Add("api.partner.com")` (`*.partner.com` allowed). |
+| Redirects are not followed; no cookies; no proxy; certificate validation cannot be turned off. | Not configurable. |
+| Paths cannot leave the endpoint's base path (`..`, absolute URLs and encoded tricks are rejected). | Not configurable. |
+| Literal credentials in the database are refused. | `Authentication.AllowPlainTextCredentials = true` (logs a warning at start-up). |
+| Auth headers win over extra headers with the same name. | `Authentication.AllowAuthHeaderOverride = true`. |
+| A missing auth record means "no authentication". | Tighten with `Authentication.TreatMissingAuthAsError = true`. |
+| POST and PATCH are never retried unless the subscription sends an idempotency key. | Set `EnableIdempotencyKey` on the subscription. |
+| Callers cannot override the stored execution mode. | `Execution.AllowRuntimeModeOverride = true` (still capped by `MaxAllowedExecutionMode`). |
+| Responses are read up to 1 MB. | `OutboundSafety.MaxResponseBytes`. |
+| Logged bodies: sensitive JSON and form fields redacted, other content types not logged, 64 KB maximum. | `AllowRawBodyLogging`, `LogRequestBody`, `LogResponseBody` on the subscription; `LogSanitizer` options. |
+| Shared (tenant-less) configuration is not visible to tenants. | `Execution.Validation.EnableSharedConfiguration = true`. |
+| Outcome handlers under `*` are not used. | `Hooks.EnableFallbackHandlers = true`. |
+
+**Local development.** Partner sandboxes and mock servers often run on `http://localhost`. Relax only in development:
+
+```csharp
+builder.Services.AddDynamicApiIntegration(options =>
+{
+    if (builder.Environment.IsDevelopment())
+    {
+        options.OutboundSafety.InsecureHttpHosts.Add("localhost");
+        options.OutboundSafety.AllowedInternalRanges.Add("127.0.0.0/8");
+        options.OutboundSafety.AllowedInternalRanges.Add("::1/128");
+    }
+});
+```
+
+## Retries, idempotency and the circuit breaker
+
+Each subscription sets its retry count, delay, backoff (`Constant`, `Linear`, `Exponential`) with optional jitter, and
+which status codes and errors are retried (default 408, 429, 500, 502, 503, 504, timeouts and network errors).
+`Retry-After` is honoured on 429 and 503 up to `Resilience.RetryAfterCap` (60 s). The whole execution, retries included,
+is bounded by a budget (attempt timeout × attempts, at most `Resilience.MaxExecutionBudget`, 5 min).
+
+With `EnableIdempotencyKey`, every attempt of one execution carries the same `Idempotency-Key` header (pass your own with
+`ExecutionRequest.IdempotencyKey` to make it stable across your own retries).
+
+A circuit breaker per endpoint and tenant stops calls after repeated failures (`Resilience.CircuitBreaker`), and an
+optional concurrency limit protects partner quotas (`Resilience.ConcurrencyLimit`).
+
+What counts as success is configurable per subscription: `SuccessStatusCodes` (default any 2xx) and an optional
+`SuccessConditionJson` evaluated against the response body, for APIs that answer `200` with an error inside.
+
+## Event triggers
+
+```csharp
+await events.PublishAsync(new EventPublishRequest
+{
+    EventName = "Order.Created",
+    Payload = """{"order":{"id":42,"total":150,"status":"paid"}}""",
+});
+```
+
+Active triggers for the event (matched case-insensitively) run in `ExecutionOrder`; triggers sharing an order that are
+all marked `RunInParallel` run concurrently, at most `Events.MaxDegreeOfParallelism` (4) at a time. A trigger's
+`ConditionExpressionJson` decides whether it runs, and `TokenMappingsJson` copies payload fields into tokens:
+
+```json
+{ "and": [ { "path": "order.total", "op": "gt", "value": 100 },
+           { "path": "order.status", "op": "in", "value": ["paid", "shipped"] } ] }
+```
+
+```json
+{ "OrderId": "order.id" }
+```
+
+Operators: `eq`, `neq`, `in`, `notIn`, `gt`, `gte`, `lt`, `lte`, `contains`, `exists`; groups `and` and `or`. A missing
+field makes a comparison false. One failing trigger never stops the others; the `TriggerDispatchResult` lists matched,
+skipped (with the reason), executed and failed triggers. Payloads over 1 MB are rejected, and events published from
+inside a dispatch (for example by an outcome handler) stop after a cascade depth of 5.
+
+## Outcome handlers
+
+Implement `IApiOutcomeHandler` (either callback, or both) and register it with `AddOutcomeHandler<T>(key)`. The key is
+matched, first match wins, against the subscription's `OutcomeHandlerKey`, its name, then `Endpoint:Subscription`, then
+`*` if fallback handlers are enabled. Handlers run in their own DI scope with a time limit (`Hooks.HandlerTimeout`,
+30 s); a handler that throws or times out is logged and recorded in the execution log, and never changes the result.
+Contexts carry the status, redacted response headers, body, tokens (sensitive ones redacted), attempt count and whether
+the failure is transient.
+
+## Execution logs
+
+Every execution that is not `Off` writes one `ApiExecutionLog` (a request whose tenant id is itself invalid is rejected without a record): mode, URL (with API keys and sensitive tokens
+redacted), redacted headers and bodies, status, attempts with their timings, error category, hook errors, the
+configuration version, correlation id, trigger and trace ids. If the log store fails, the error is logged and the
+execution result is unaffected.
+
+## Observability
+
+```csharp
+builder.Services.AddOpenTelemetry()
+    .WithTracing(t => t.AddSource(DynamicApiTelemetry.ActivitySourceName))
+    .WithMetrics(m => m.AddMeter(DynamicApiTelemetry.MeterName));
+```
+
+Spans: `dynamic_api.dispatch` › `dynamic_api.execute` › `dynamic_api.attempt` and `dynamic_api.hooks`, under your
+current trace. Metrics: executions and their duration, attempts, retries, failures by error type, executions skipped by
+mode, trigger matches and skips, hook duration and errors, circuit state changes and log-write failures. Tags never
+contain URLs, header or token values, bodies, ids or correlation ids.
+
+The library removes the HTTP client factory's request loggers from its own client, because they log request paths,
+which can contain sensitive tokens. If you enable .NET's HTTP client tracing or metrics (for example
+`AddHttpClientInstrumentation()`), those record the request URL themselves; on .NET 8 that can include the query string.
+Filter or redact them in your telemetry pipeline if your subscriptions put secrets in URLs.
+
+## Configuration write access is privileged
+
+Whoever can write endpoints, subscriptions or triggers decides where your application sends data, and with which
+credentials. Treat write access to these tables like write access to code:
+
+- restrict it to administrators, and audit changes;
+- use `OutboundSafety.AllowedHosts` to limit which partners can be called at all;
+- keep credentials as secret references, so a database reader does not learn them;
+- start new integrations in `Shadow` and review their logs before switching to `Live`.
+
+## License
+
+MIT
