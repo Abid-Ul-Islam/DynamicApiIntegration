@@ -65,7 +65,7 @@
 
 ## 11. DI registration and docs
 
-- [ ] 11.1 Implement `AddDynamicApiIntegration()` / `DynamicApiBuilder` (options, resolvers, handlers, stores, startup configuration validation); verify that a sample host starts and executes a Shadow call end to end
+- [x] 11.1 Implement `AddDynamicApiIntegration()` / `DynamicApiBuilder` (options, resolvers, handlers, stores, startup configuration validation); verify that a sample host starts and executes a Shadow call end to end
 - [ ] 11.2 Write a README covering quick start, multi-tenant setup and shared configuration, Key Vault and AWS Secrets Manager resolver samples, secure defaults and how to relax them, the at-most-once delivery limitation, and configuration write access being privileged; verify that the quick start code compiles as a test
 
 ## 12. EF Core package (ef-core-storage)
