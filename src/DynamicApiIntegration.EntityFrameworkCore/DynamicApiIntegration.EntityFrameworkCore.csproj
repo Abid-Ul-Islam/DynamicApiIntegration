@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>Entity Framework Core stores, mappings and concurrency stamps for DynamicApiIntegration. Use the provided DynamicApiDbContext or map the tables into your own context.</Description>
     <RootNamespace>DynamicApiIntegration.EntityFrameworkCore</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

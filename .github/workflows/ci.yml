@@ -37,7 +37,17 @@ jobs:
         run: dotnet build DynamicApiIntegration.sln --configuration Release --no-restore
 
       - name: Test
+        env:
+          DYNAMICAPI_REQUIRE_SQLSERVER: 1
         run: dotnet test DynamicApiIntegration.sln --configuration Release --no-build --blame-hang-timeout 5m --logger trx --results-directory TestResults
+
+      - name: Pack and verify packages
+        env:
+          REQUIRE_SOURCELINK: 1
+        run: |
+          dotnet pack DynamicApiIntegration.sln --configuration Release --no-build -o artifacts/packages
+          version=$(dotnet msbuild src/DynamicApiIntegration.Core -getProperty:Version)
+          eng/verify-packages.sh artifacts/packages "$version"
 
       - name: Upload test results
         if: always()

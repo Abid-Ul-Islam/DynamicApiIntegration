@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Database-configured outbound HTTP integrations for .NET: endpoints, auth, templated requests, Live/Shadow/Off execution modes, retries, event triggers, outcome hooks, sanitized execution logs and multi-tenant isolation. Storage-agnostic; pair with DynamicApiIntegration.EntityFrameworkCore or your own stores.</Description>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />

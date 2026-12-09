@@ -1,0 +1,87 @@
+name: Release
+
+# Publishes both packages to NuGet.org when a version tag (v0.1.0-preview.1, v1.2.3, ...) is pushed.
+# Run it by hand with dry-run on to build, test, pack and verify without pushing.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to release, for example v0.1.0-preview.1
+        required: true
+      dry-run:
+        description: Pack and verify only; do not push to NuGet.org
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry-run == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Before anything is built: refuse 1.0+ while the outbox is not archived (D19).
+      - name: Release gate
+        id: gate
+        run: echo "version=$(eng/release-gate.sh "$TAG")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Restore
+        run: dotnet restore DynamicApiIntegration.sln
+
+      - name: Build
+        run: dotnet build DynamicApiIntegration.sln --configuration Release --no-restore -p:Version=${{ steps.gate.outputs.version }}
+
+      - name: Test
+        env:
+          DYNAMICAPI_REQUIRE_SQLSERVER: 1
+        run: dotnet test DynamicApiIntegration.sln --configuration Release --no-build --blame-hang-timeout 5m
+
+      - name: Pack
+        run: dotnet pack DynamicApiIntegration.sln --configuration Release --no-build -p:Version=${{ steps.gate.outputs.version }} -o artifacts/packages
+
+      - name: Verify packages
+        env:
+          REQUIRE_SOURCELINK: 1
+        run: eng/verify-packages.sh artifacts/packages "${{ steps.gate.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ steps.gate.outputs.version }}
+          path: artifacts/packages
+
+      # The .snupkg symbol packages next to each .nupkg are pushed with it.
+      - name: Push to NuGet.org
+        if: env.DRY_RUN != 'true'
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then
+            echo "::error::The NUGET_API_KEY secret is not set."
+            exit 1
+          fi
+          dotnet nuget push "artifacts/packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Dry run summary
+        if: env.DRY_RUN == 'true'
+        run: echo "Dry run: packed and verified ${{ steps.gate.outputs.version }}; nothing was pushed." >> "$GITHUB_STEP_SUMMARY"
