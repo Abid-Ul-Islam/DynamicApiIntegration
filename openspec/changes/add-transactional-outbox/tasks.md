@@ -11,7 +11,7 @@ Milestones: each numbered section below is one milestone, continuing the numberi
 
 ## 2. Enqueue
 
-- [ ] 2.1 Implement `ApiEventOutbox.EnqueueAsync` (validation, partition key, idempotency key, trace context and cascade depth capture, no network I/O); verify the oversized-payload and empty-name tests
+- [x] 2.1 Implement `ApiEventOutbox.EnqueueAsync` (validation, partition key, idempotency key, trace context and cascade depth capture, no network I/O); verify the oversized-payload and empty-name tests
 
 ## 3. Delivery worker
 

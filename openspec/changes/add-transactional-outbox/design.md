@@ -43,6 +43,23 @@ This change builds on `add-dynamic-api-integration-library`, specifically `IApiE
 
 **D9 – Store contract (milestone 14).** `IOutboxStore` has `EnqueueAsync` (joins the caller's unit of work, assigns `Sequence`), `GetPendingMessagesAsync`, `ExpandAsync`, `ClaimAsync`, `CompleteAsync` (with a `skipped` flag), `ScheduleAsync`, `DeadLetterAsync`, `RequeueAsync` and `PurgeAsync`. Every method except enqueue takes the current time from its arguments, so the worker's `TimeProvider` controls it. The requeue filter's time range applies to the delivery's last attempt time. The shared contract suite is `OutboxStoreContractTests` in `tests/DynamicApiIntegration.Testing`; `InMemoryOutboxStore` (test support only, not shipped) passes it, and the EF store must pass it in milestone 18. Option defaults are in `OutboxOptions`, including a cleanup interval (default 1 hour) that the spec does not fix.
 
+**D10 – Enqueue (milestone 15).** `ApiEventOutbox.EnqueueAsync` validates the whole event before it calls the store, and throws `OutboxValidationException` (a `DynamicApiException`) synchronously, before returning a task, so nothing is written and the caller's unit of work is untouched. It checks:
+- the event name, normalized with `EventDispatchOptions.NormalizeEventName` (required, at most 200 characters, matching the trigger column);
+- the payload against `EventDispatchOptions.MaxPayloadBytes` (the same limit as direct dispatch), and that it is valid JSON, so a bad payload is rejected at enqueue instead of being dead-lettered later;
+- the tenant id format (category `Configuration`);
+- the partition key and idempotency key (non-blank, at most 200 characters) and the correlation id (at most 128, matching the log column), none with control characters;
+- the cascade depth against `MaxCascadeDepth`;
+- that the caller tokens serialize to JSON (category `TokenResolution`).
+
+Other failures use category `TriggerEvaluation`, the same as direct dispatch. Enqueue also captures:
+- the tenant: the explicit one, otherwise the accessor's;
+- the cascade depth: the running dispatch's depth + 1, or 0 outside a dispatch;
+- the W3C `traceparent`/`tracestate` of `Activity.Current`;
+- a correlation id, generated when the caller gives none, so every delivery and retry shares it;
+- a UUIDv7 id and `EnqueuedAtUtc` from the injected `TimeProvider`.
+
+Tokens are stored as a JSON object. At delivery their values are `JsonElement`s, which the token formatter already handles.
+
 ## Risks / Trade-offs
 
 - [Polling load on the database] → Adaptive idle backoff. An index on `(Status, NextAttemptAt)`. An optional notification hint can come later.

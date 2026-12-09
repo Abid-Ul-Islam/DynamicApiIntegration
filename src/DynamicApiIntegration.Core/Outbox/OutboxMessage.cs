@@ -38,7 +38,7 @@ public sealed class OutboxMessage
     /// <summary>The cascade depth at enqueue time.</summary>
     public int CascadeDepth { get; set; }
 
-    /// <summary>The correlation id shared by every delivery, or null to generate one.</summary>
+    /// <summary>The correlation id shared by every delivery and attempt; generated at enqueue when the caller gives none.</summary>
     public string? CorrelationId { get; set; }
 
     /// <summary>The W3C <c>traceparent</c> of the activity that enqueued the message, used to link the delivery span.</summary>

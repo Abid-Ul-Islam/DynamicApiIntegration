@@ -18,7 +18,12 @@ The library SHALL provide an enqueue operation that accepts an event name, a pay
 - **THEN** exactly one pending outbox message exists for that event
 
 ### Requirement: Enqueue validation
-Enqueue SHALL reject, synchronously, a payload larger than the event payload size limit or an empty event name. It SHALL NOT perform any network I/O.
+Enqueue SHALL reject, synchronously and before writing anything, a payload larger than the event payload size limit, a payload that is not valid JSON, an empty event name, an invalid tenant id, a partition key, idempotency key or correlation id that is blank, too long or contains control characters, caller tokens that cannot be serialized, and an event enqueued beyond the maximum cascade depth. It SHALL NOT perform any network I/O.
+
+#### Scenario: Empty event name rejected at enqueue
+- **WHEN** an event with an empty or blank name is enqueued
+- **THEN** enqueue throws a validation exception, and nothing is written
+
 
 #### Scenario: Oversized payload rejected at enqueue
 - **WHEN** a payload larger than the limit is enqueued
