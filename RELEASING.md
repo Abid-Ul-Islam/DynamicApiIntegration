@@ -3,10 +3,23 @@
 Both packages (`DynamicApiIntegration.Core` and `DynamicApiIntegration.EntityFrameworkCore`) are released together
 from a version tag by `.github/workflows/release.yml`.
 
-## One-time setup
+## One-time setup: Trusted Publishing
 
-1. Create a NuGet.org API key scoped to push `DynamicApiIntegration.*`.
-2. Store it as the repository secret `NUGET_API_KEY`.
+The workflow publishes with [NuGet Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing):
+there is no stored API key. At release time `NuGet/login` exchanges GitHub's OIDC token for the run for a NuGet API
+key that is valid for one hour.
+
+1. On nuget.org, open *your user name → Trusted Publishing* and add a policy for GitHub Actions:
+   - Repository Owner: `Abid-Ul-Islam`
+   - Repository: `DynamicApiIntegration`
+   - Workflow File: `release.yml` (the file name only, without `.github/workflows/`)
+   - Environment: leave empty
+2. Store your nuget.org **profile name** (not your email address) as the repository secret `NUGET_USER`:
+   `gh secret set NUGET_USER`.
+
+While the repository is private, a new policy is only *temporarily active for 7 days*: nuget.org locks it to the
+repository's id on the first successful publish. Create or restart the policy shortly before releasing; after the
+first publish it stays active.
 
 ## Release gate (1.0 requires the outbox)
 
