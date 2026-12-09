@@ -56,8 +56,15 @@ Each execution SHALL have a total time budget covering all attempts and delays, 
 - **WHEN** the remaining budget is smaller than the next backoff delay
 - **THEN** retries stop, and the result fails with error category `Timeout`
 
+### Requirement: Success-condition failures are not retried
+A response whose status is successful but whose body fails the subscription's success condition SHALL NOT be retried.
+
+#### Scenario: 200 with error body
+- **WHEN** an attempt returns 200 and the body fails the success condition
+- **THEN** the result fails with attempt count 1
+
 ### Requirement: Circuit breaker per endpoint
-The library SHALL track the failure ratio per endpoint over a sampling window. When the ratio passes a configurable threshold, it SHALL open the circuit for a break duration. While the circuit is open, executions SHALL fail fast with error category `CircuitOpen` and send nothing.
+The library SHALL track the failure ratio per endpoint over a sampling window. When the ratio passes a configurable threshold, it SHALL open the circuit for a break duration (defaults: 50% failures over at least 10 calls in 30 s, open for 30 s; the settings apply to all endpoints). While the circuit is open, executions SHALL fail fast with error category `CircuitOpen` and send nothing.
 
 #### Scenario: Circuit opens
 - **WHEN** the endpoint's failure ratio exceeds the threshold within the window
@@ -65,10 +72,21 @@ The library SHALL track the failure ratio per endpoint over a sampling window. W
 
 #### Scenario: Half-open probe
 - **WHEN** the break duration has ended
-- **THEN** one trial request is allowed, and its success closes the circuit
+- **THEN** one trial request is allowed while other calls still fail with `CircuitOpen`, and its success closes the circuit
+
+### Requirement: What the circuit breaker counts
+Only network errors, timeouts and status codes 408, 429 and 5xx SHALL count as circuit-breaker failures. Every attempt, including retries, SHALL pass through the circuit breaker, so a circuit that opens during retries stops them.
+
+#### Scenario: Client errors do not open the circuit
+- **WHEN** an endpoint returns only 400 responses
+- **THEN** the circuit stays closed
+
+#### Scenario: Circuit opens mid-retry
+- **WHEN** the circuit opens while an execution is waiting to retry
+- **THEN** the next attempt fails with `CircuitOpen` and nothing more is sent
 
 ### Requirement: Concurrency limit per endpoint
-The library SHALL support an optional maximum number of concurrent in-flight requests per endpoint. Executions beyond the limit SHALL wait in a bounded queue, or else fail with error category `Throttled`.
+The library SHALL support an optional maximum number of concurrent in-flight requests per endpoint (off by default). Executions beyond the limit SHALL wait in a bounded queue, or else fail with error category `Throttled`.
 
 #### Scenario: Limit reached
 - **WHEN** the limit is 2, 2 requests are in flight and the queue is full

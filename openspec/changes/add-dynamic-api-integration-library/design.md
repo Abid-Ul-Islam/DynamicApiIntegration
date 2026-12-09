@@ -21,7 +21,7 @@ This is a greenfield project. The only input is `dynamic_third_party_api_integra
 
 **D1 – Polly v8 (`Polly.Core` and `Polly.RateLimiting`) for the stateful parts, and a hand-written retry loop.** The circuit breaker and concurrency limiter are Polly pipelines kept per `tenant|endpointId`, because their state must be shared by all subscriptions of an endpoint and separated by tenant. Retries are a small loop that reads the subscription on every execution, so no per-subscription pipeline or configuration-version key is needed. The loop exists because the retry rules (stop when `Retry-After` exceeds the cap, do not start a delay that would exceed the overall budget, gate POST/PATCH on the idempotency key) do not map cleanly onto Polly's retry strategy. Each attempt passes through the breaker and limiter, so a circuit that opens mid-retry stops the retries. *Alternatives:* `Microsoft.Extensions.Http.Resilience` (a handler per `HttpClient`, so it cannot vary per subscription), or Polly's retry strategy with per-subscription keyed pipelines (rejected: more moving parts and the budget and cap rules still need custom code).
 
-**D2 – One named `HttpClient` per endpoint through `IHttpClientFactory`,** with `AllowAutoRedirect = false` and a `SocketsHttpHandler.ConnectCallback` that resolves DNS and rejects blocked IP ranges (this protects against DNS rebinding; see `outbound-request-safety`). *Alternative:* validating the URL host before sending. That alone is insufficient, because DNS can change between the check and the connect.
+**D2 – One named `HttpClient` for all endpoints through `IHttpClientFactory`,** whose primary handler is a `SocketsHttpHandler` with `AllowAutoRedirect = false`, `UseCookies = false`, `UseProxy = false`, and a `ConnectCallback` that resolves DNS and rejects blocked IP ranges (this protects against DNS rebinding; see `outbound-request-safety`). The factory's default request loggers are removed from this client, because they log the request path, which can hold a sensitive token. *Why one client, not one per endpoint:* endpoints live in the database, so they cannot be pre-registered as named clients; the factory still rotates handlers, so DNS changes are picked up. Per-endpoint differences (timeout, headers, auth) are applied per request. *Alternative:* validating the URL host before sending. That alone is insufficient, because DNS can change between the check and the connect.
 
 **D3 – The resilience pipeline wraps the request *builder*, not a built request.** Each attempt calls the builder to create a fresh `HttpRequestMessage`. The rendered strings (URL, headers, body) are computed once per execution and reused, so tokens and secrets resolve once while request objects are never shared.
 
@@ -29,7 +29,7 @@ This is a greenfield project. The only input is `dynamic_third_party_api_integra
 
 **D5 – The trigger condition language is a JSON AST** (`{"and":[{"path":"order.total","op":"gt","value":100}]}`) evaluated over `System.Text.Json.JsonElement`, with depth and node limits. It is not a string expression language, so there is no parser attack surface and admin UIs can build it easily.
 
-**D6 – The configuration version marker** is the maximum of `UpdatedAtUtc` (or `RowVersion`) across the endpoint, auth record and subscription. It is stored on each log record, so a log can be tied to the configuration that produced it.
+**D6 – The configuration version marker** combines the last-change time (`UpdatedAtUtc`, else `CreatedAtUtc`) of the endpoint, subscription and auth record, for example `e20261209104500123.s20261208090000000.a20261208090000000`. It is stored on each log record, so a log can be tied to the configuration that produced it. It is built from timestamps rather than concurrency stamps (D21), so it reads in order and needs no storage-specific column.
 
 **D7 – Configuration cache:** a small purpose-built cache (`DynamicApiConfigurationCache`, driven by `TimeProvider` so TTL is testable) with a 30 s TTL by default, applied as caching decorators over the store interfaces, plus `IDynamicApiConfigurationCache.InvalidateAll()` / `InvalidateTenant(...)`. Keys include the full tenant scope. "Not found" results are not cached (so probing unknown names cannot grow it), a size cap bounds it, and a load that races an invalidation is discarded. *Alternative:* `IMemoryCache`. Rejected because it has no prefix invalidation and its clock is not `TimeProvider`. Secrets are cached separately by the resolver implementation, never inside the configuration cache.
 
@@ -82,10 +82,10 @@ The source plan was reviewed for security and reliability gaps. **"Spec"** means
 ## Risks / Trade-offs
 
 - [Secure defaults break naive usage: HTTPS only, no plain-text secrets, no POST retries] → The startup validator fails with clear messages that name the option to change, and the README has a "local development" section.
-- [The connect-time IP check needs a custom `ConnectCallback`, which is subtle with proxies] → When a proxy is configured, the check applies to the target host resolved by the library before sending, and this residual risk is documented.
+- [The connect-time IP check needs a custom `ConnectCallback`, which a proxy would bypass] → The outbound client ignores the system proxy (`UseProxy = false`). Proxy support is not offered in this change; adding it later must be an explicit opt-in that keeps the target-address check.
 - [The hand-written templater is security-critical code] → Fuzz and property tests on the escaping contexts (task group 3).
 - [Without the outbox (G-R1), delivery is at-most-once if the process crashes] → Stated explicitly in the README. The outbox is the first recommended follow-up.
-- [Per-endpoint pipelines held in memory grow with the number of endpoints] → Keyed cache with eviction on configuration version change.
+- [Circuit-breaker and concurrency-limiter pipelines are held in memory per `tenant|endpointId` and never evicted] → Memory grows with tenants × endpoints actually called, which is small for expected deployments. Their settings are global options, so a configuration change cannot leave a stale pipeline. Eviction of idle entries is a possible follow-up.
 
 ## Migration Plan
 
@@ -113,11 +113,40 @@ Not applicable (greenfield). Releases start at `0.x` pre-release NuGet versions 
 - `TenantId` is a nullable `string` (at most 64 characters, ordinal comparison) on `ApiEndpoint`, `ApiSubscription`, `ApiTrigger`, `ApiExecutionLog` and (in the outbox change) `OutboxMessage`. The subscription's tenant is denormalized from its endpoint for indexing, and validation keeps the two equal. `EndpointAuth` inherits its tenant from the endpoint.
 - Every configuration store method takes a `TenantScope` (tenant id plus an include-shared flag) as an explicit parameter. `IExecutionLogStore.WriteAsync` takes none: the record's own `TenantId` is the scope, so the two can never disagree. *Alternative:* EF global query filters. Rejected because they are EF-only, easy to bypass with `IgnoreQueryFilters`, and invisible to non-EF stores. An explicit parameter makes every custom store implementation think about tenancy.
 - Tenant resolution: an explicit `TenantId` on the request or publish options, otherwise `ITenantContextAccessor` if one is registered, otherwise null.
-- Uniqueness when the tenant is null: SQL Server unique indexes already treat NULLs as equal. PostgreSQL needs `NULLS NOT DISTINCT` (PG 15+) and SQLite needs a filtered unique index on `Name WHERE TenantId IS NULL`, so the EF configuration applies a provider-specific index where needed.
+- Uniqueness when the tenant is null: the EF mapping creates two unique indexes on every provider: `(TenantId, Name)` without a filter, and `Name` filtered by `TenantId IS NULL`. The second one makes shared names unique on providers that treat NULLs as distinct (SQLite, PostgreSQL); on SQL Server it is redundant but harmless. EF's default SQL Server filter (`WHERE TenantId IS NOT NULL`) is removed from the first index.
+- Tenant ids are compared exactly in the database as well: on SQL Server the tenant columns use the `Latin1_General_BIN2` collation, because the default case-insensitive collation would let tenant `Acme` see tenant `acme`'s records.
 - Circuit breaker and concurrency limiter state is keyed by `tenant|endpointId`; configuration cache keys carry the tenant as well.
 - A not-found by id in another tenant returns the same error as a truly missing id, so ids can't be probed.
 
 **D19 – Release gate: 1.0 requires the outbox.** Version `1.0.0` of both packages SHALL NOT be published until `add-transactional-outbox` is implemented and archived. Until then, releases are `0.x` pre-release versions, and their README and NuGet release notes state that delivery is at-most-once: a crash or restart during dispatch can lose a call. *Why:* without the outbox, a public 1.0 would invite production use for payment-like calls that can be silently lost (gap G-R1).
+- Enforcement: `eng/release-gate.sh` runs first in the release workflow. While `openspec/changes/add-transactional-outbox` exists outside `archive/`, it refuses any tag with major version 1 or higher, **including 1.0 pre-releases such as `v1.0.0-rc.1`**, refuses 0.x tags without a pre-release suffix, and requires the at-most-once warning in `README.md`. `eng/verify-packages.sh` checks that the packed release notes carry the warning.
+
+## Implementation decisions (2026-12-09)
+
+Recorded during implementation, where the specs left a choice open or the implementation had to depart from the plan.
+
+**D20 – Safer defaults for open options.** Runtime mode overrides are off by default (`Execution.AllowRuntimeModeOverride = false`), and the `*` fallback handler key is off by default (`Hooks.EnableFallbackHandlers = false`). The specs said "when allowed" and "when enabled" without a default; off is the safer choice.
+
+**D21 – Concurrency stamps on the Core models.** `ApiEndpoint`, `EndpointAuth`, `ApiSubscription` and `ApiTrigger` carry a public `Guid ConcurrencyStamp`. The EF package maps it as the concurrency token, and an interceptor (`AddDynamicApiConcurrencyStamps()`, added automatically by `DynamicApiDbContext`) gives added records a stamp and renews it on every update. *Why public on the model:* an admin API must be able to send back the stamp it loaded, so a disconnected update from a stale copy is rejected; an EF-only shadow property would hide it. *Alternative:* a `rowversion` column. Rejected because it only exists on SQL Server.
+
+**D22 – EF stores use a context factory.** The EF stores take `IDbContextFactory<TContext>` and use a short-lived context per call, with non-tracking reads. *Why:* a shared scoped context breaks when triggers run in parallel, and a log write would also save the application's own pending changes. Startup fails with a message naming the fix if the factory, the mappings or the stamp interceptor is missing.
+
+**D23 – Provider-aware mappings.** `ApplyDynamicApiIntegrationConfigurations(this ModelBuilder, DbContext context, string? schema = null, string? tablePrefix = null)` takes the context because EF cannot tell the database provider from inside model building, and these rules depend on it:
+- Endpoint, subscription and event names compare case-insensitively. SQL Server's default collation already does; on SQLite the columns use `NOCASE`. On other providers (including PostgreSQL, which is case-sensitive by default) the database collation decides; this is documented.
+- Tenant ids compare exactly (D18).
+- On SQLite, `DateTimeOffset` values are stored as sortable integers, so time-range queries such as log retention work.
+- Enums are stored as strings (at most 32 characters), so the data stays readable and reordering enum members cannot corrupt it.
+- Deleting an endpoint deletes its auth record; deleting an endpoint with subscriptions, or a subscription with triggers, is refused (restrict), so configuration is never removed silently.
+
+**D24 – Outcome hooks run inline, before the log is written.** Handlers run inside the execution call (bounded by the hook timeout), so their errors can be stored in the same log record; contexts therefore carry the id the log record will get. Hooks also run for configuration failures once the endpoint and subscription are known (for example an inactive subscription), but not when either cannot be found. If the caller cancels during hooks, the handlers that have not run are recorded as hook errors.
+
+**D25 – Event payloads cannot set the tenant or correlation id.** `TenantId` and `CorrelationId` are built-in tokens below caller tokens in precedence, and token mappings from an event payload cannot override them, so a caller-controlled payload cannot change the tenant used in URLs and bodies.
+
+**D26 – Telemetry tags beyond the base list.** Three low-cardinality tags are added: skip reason, circuit state, and hook callback (`success`/`failure`). Endpoint and subscription names become tags only after they are found in stored configuration, so unknown names sent by callers cannot create unbounded tag values. The "skipped" execution count includes `Shadow` as well as `Off`, tagged with the mode.
+
+**D27 – Options are set in code.** All settings are grouped in `DynamicApiIntegrationOptions` and set through the `AddDynamicApiIntegration(options => ...)` callback; binding from `appsettings.json` is not offered in this change. Services that touch stores (engine, dispatcher) are scoped, and shared state (circuit breakers, cache, HTTP policy) is singleton.
+
+**D28 – Package checks.** `dotnet nuget verify` only checks signatures, and packages are unsigned until NuGet.org signs them on upload, so it cannot validate them. Packages are checked by SDK package validation (`EnablePackageValidation`) and `eng/verify-packages.sh` (MIT expression, README, icon, XML docs for both targets, `.snupkg` symbols, SourceLink data and repository URL in release builds, the at-most-once release note for 0.x, and no EF dependency in Core).
 
 ## Open Questions
 

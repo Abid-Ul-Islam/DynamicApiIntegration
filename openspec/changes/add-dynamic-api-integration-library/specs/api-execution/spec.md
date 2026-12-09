@@ -7,7 +7,7 @@ Defines how one subscription is executed into a single outbound HTTP call: how t
 ## ADDED Requirements
 
 ### Requirement: Execute by name or id
-The library SHALL execute a subscription identified either by endpoint name and subscription name, or by subscription id. The request SHALL accept caller tokens, runtime extra headers, an optional mode override, a correlation id (generated if absent), and a cancellation token.
+The library SHALL execute a subscription identified either by endpoint name and subscription name, or by subscription id. The request SHALL accept caller tokens, runtime extra headers, an optional mode override (applied only when allowed; see `execution-modes`), a correlation id (generated if absent), and a cancellation token.
 
 #### Scenario: Correlation id generated
 - **WHEN** an execution request has no correlation id

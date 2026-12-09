@@ -32,11 +32,13 @@
 
 - [x] 5.1 Implement `UriAndQueryBuilder` (slash normalization, query merge, the API key query parameter, the final host-equals-endpoint-host check); verify the URL composition and host-change scenarios
 - [x] 5.2 Configure a named `HttpClient` per endpoint, with `AllowAutoRedirect=false`, a `ConnectCallback` IP blocklist with an allow-range option, HTTPS enforcement and an optional host allow-list; verify with tests using a loopback test server that blocked ranges are refused and allowed ranges succeed, and that a 302 to another host is not followed
+  - Note: implemented as one named client for all endpoints, wired through `IHttpClientFactory` in 11.1 (design D2): endpoints live in the database and cannot be pre-registered. Cookies and the system proxy are also off.
 - [x] 5.3 Implement request building per attempt, body rules, the bounded response reader with a truncation flag, and the success criteria (status codes and the JSON success condition); verify the scenarios in `specs/api-execution` against WireMock.Net, including a streamed oversized response
 
 ## 6. Resilience (retry-resilience)
 
 - [x] 6.1 Implement `ResiliencePipelineFactory` (retry conditions, backoff strategies, jitter, `Retry-After` with cap, the overall budget) keyed by endpoint, subscription and configuration version; verify the exponential delay and Retry-After tests with a fake `TimeProvider`
+  - Note: superseded by design D1: retries are a hand-written loop that reads the subscription on every execution, so there is no `ResiliencePipelineFactory` and no pipeline keyed by subscription and configuration version. Polly is used for the circuit breaker and concurrency limiter, keyed by tenant and endpoint.
 - [x] 6.2 Implement the idempotency key (stable across attempts) and the POST/PATCH retry gating; verify with WireMock that all attempts carry the same key
 - [x] 6.3 Implement the circuit breaker and concurrency limiter per endpoint (`CircuitOpen`, `Throttled`); verify the open, half-open and throttle scenarios
 - [x] 6.4 Verify that caller cancellation during backoff throws `OperationCanceledException` and that no more attempts are made
@@ -72,6 +74,7 @@
 
 - [x] 12.1 Implement the `IEntityTypeConfiguration` classes (unique indexes per tenant with null-tenant handling for each provider, tenant-leading indexes, foreign keys, the trigger and log indexes, concurrency tokens on all configuration entities, text JSON columns); verify that a migration generated against SQLite contains the expected constraints
 - [x] 12.2 Implement `DynamicApiDbContext` and `ApplyDynamicApiIntegrationConfigurations(schema, tablePrefix)`; verify that the embedded-context test produces prefixed and schema-qualified tables
+  - Note: the extension is `ApplyDynamicApiIntegrationConfigurations(this ModelBuilder, DbContext context, schema, tablePrefix)`; it takes the context to apply provider-specific rules (design D23).
 - [ ] 12.3 Implement the EF stores (no-tracking reads, cancellation) and `AddDynamicApiEntityFrameworkStores()`; verify by running the store contract suite from 2.2 against SQLite and against SQL Server (Testcontainers), and by checking that the concurrency conflict test fails the second save
   - Implemented; contract suite passes on SQLite (EF 8 and EF 10). The SQL Server (Testcontainers) run is still pending: Docker is not available on the development machine. The tests skip without Docker and fail instead when `DYNAMICAPI_REQUIRE_SQLSERVER=1`.
 

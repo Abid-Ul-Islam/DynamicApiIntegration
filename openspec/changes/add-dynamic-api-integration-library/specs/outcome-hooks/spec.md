@@ -14,7 +14,7 @@ A handler SHALL declare a key, and SHALL be able to implement a success callback
 - **THEN** nothing happens for that handler, and no error is raised
 
 ### Requirement: Handler key resolution
-Handlers SHALL be matched case-insensitively. The first rule that has at least one registered handler wins: (1) the subscription's outcome handler key; (2) the subscription name; (3) `{EndpointName}:{SubscriptionName}`; (4) the global fallback key `*`, when the fallback is enabled.
+Handlers SHALL be matched case-insensitively. The first rule that has at least one registered handler wins: (1) the subscription's outcome handler key; (2) the subscription name; (3) `{EndpointName}:{SubscriptionName}`; (4) the global fallback key `*`, when the fallback is enabled (disabled by default).
 
 #### Scenario: Explicit key shared by two subscriptions
 - **WHEN** two subscriptions both have outcome handler key `PaymentSettled`
@@ -27,6 +27,17 @@ Handlers SHALL be matched case-insensitively. The first rule that has at least o
 #### Scenario: No handler
 - **WHEN** no handler matches any rule
 - **THEN** the execution completes normally with no error
+
+### Requirement: When handlers run
+Handlers SHALL run inside the execution call, after the outcome is known and before the execution log is written, so that hook errors are stored in the same record. Contexts SHALL carry the id of that log record. Handlers SHALL run for configuration failures once the endpoint and subscription are known, and SHALL NOT run when either cannot be found. They SHALL NOT run in `Off` mode, nor in `Shadow` mode unless the subscription enables it.
+
+#### Scenario: Inactive subscription
+- **WHEN** an inactive subscription with a registered handler is executed in `Live` mode
+- **THEN** the failure callback runs with error category `Configuration`
+
+#### Scenario: Caller cancels during hooks
+- **WHEN** the caller cancels while the first of two handlers is running
+- **THEN** the handler that did not run is recorded as a hook error rather than skipped silently
 
 ### Requirement: Outcome contexts
 The success context SHALL carry: the endpoint, subscription, trigger id and event name, correlation id, mode, status code, response headers, response body, resolved tokens, duration and execution log id. The failure context SHALL carry the same fields, plus the exception, attempt count and whether the failure was transient. Values of sensitive tokens and secrets SHALL be redacted in both.

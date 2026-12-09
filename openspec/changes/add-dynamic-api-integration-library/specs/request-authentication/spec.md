@@ -34,6 +34,13 @@ For auth type `ApiKeyQuery`, the configured key name and URL-encoded value SHALL
 - **WHEN** a request to `/items?page=2` uses `ApiKeyQuery` with key `api_key` and value `a&b`
 - **THEN** the final URL query is `page=2&api_key=a%26b`
 
+### Requirement: Custom authentication handlers
+A consumer-registered authentication handler for an auth type SHALL replace the built-in handler for that type.
+
+#### Scenario: Custom bearer handler
+- **WHEN** the consumer registers its own handler for `Bearer`
+- **THEN** that handler is used for `Bearer` endpoints instead of the built-in one
+
 ### Requirement: No authentication
 For auth type `None`, the library SHALL NOT add any credentials.
 
@@ -62,6 +69,13 @@ When an auth record is marked to resolve secrets through the resolver, each cred
 #### Scenario: Resolver failure
 - **WHEN** the secret resolver throws
 - **THEN** the execution fails with error category `Authentication`, no request is sent, and the secret reference (not a value) appears in the error
+
+### Requirement: Encrypted secrets bound to the owning tenant
+The shipped Data Protection secret resolver SHALL bind each encrypted secret to the tenant that owns the record. Ciphertext copied into another tenant's record SHALL NOT decrypt, and a shared endpoint's secret SHALL be decrypted with the shared owner's key rather than the requesting tenant's.
+
+#### Scenario: Ciphertext copied across tenants
+- **WHEN** Acme's encrypted bearer token is copied into Globex's auth record
+- **THEN** Globex's execution fails with error category `Authentication` and no request is sent
 
 ### Requirement: Plain-text credentials refused by default
 The library SHALL refuse to use literal credential values unless the consumer explicitly allows plain-text credentials, and SHALL log a warning at startup when that option is on.

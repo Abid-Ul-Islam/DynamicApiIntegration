@@ -7,7 +7,7 @@ Lets consumers control, per call, subscription, endpoint or environment, whether
 ## ADDED Requirements
 
 ### Requirement: Mode precedence
-The effective mode SHALL be resolved as follows: the runtime override on the request, if global policy allows it; otherwise the subscription mode, if set; otherwise the endpoint mode; otherwise the global default (`Live`).
+The effective mode SHALL be resolved as follows: the runtime override on the request, if global policy allows it (not allowed by default); otherwise the subscription mode, if set; otherwise the endpoint mode; otherwise the global default (`Live`).
 
 #### Scenario: Subscription inherits endpoint
 - **WHEN** the subscription mode is null and the endpoint mode is `Shadow`
@@ -16,6 +16,10 @@ The effective mode SHALL be resolved as follows: the runtime override on the req
 #### Scenario: Runtime override
 - **WHEN** the endpoint mode is `Live`, the request override is `Shadow`, and overrides are allowed
 - **THEN** the effective mode is `Shadow`
+
+#### Scenario: Runtime override ignored by default
+- **WHEN** the endpoint mode is `Live`, the request override is `Shadow`, and overrides have not been allowed
+- **THEN** the effective mode is `Live`
 
 ### Requirement: Environment cap
 A global maximum allowed mode (ordered `Off` < `Shadow` < `Live`) SHALL cap the effective mode after precedence is resolved. Neither a runtime override nor stored configuration SHALL be able to exceed the cap.

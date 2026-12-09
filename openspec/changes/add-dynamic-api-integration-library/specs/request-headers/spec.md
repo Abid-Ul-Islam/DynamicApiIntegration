@@ -34,6 +34,12 @@ Headers set by the authentication handler SHALL win over any extra header with t
 ### Requirement: Content headers routed to request content
 Headers that describe the content (such as `Content-Type`, `Content-Language`, `Content-Encoding`) SHALL be set on the request body. Other headers SHALL be set on the request itself. A content header given for a request with no body SHALL be dropped with a warning.
 
+Headers controlled by the HTTP stack (`Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Upgrade`, `TE`, `Trailer`, `Proxy-Connection`) SHALL be dropped with a warning instead of sent.
+
+#### Scenario: Host header dropped
+- **WHEN** a subscription defines the extra header `Host: internal.local`
+- **THEN** the request is sent to the endpoint's host without that header value, and a warning is logged
+
 #### Scenario: Content-Type override
 - **WHEN** a POST subscription with a payload has the extra header `Content-Type: application/vnd.partner+json`
 - **THEN** the request body is sent with that content type
