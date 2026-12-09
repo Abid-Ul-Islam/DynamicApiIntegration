@@ -206,35 +206,7 @@ public sealed class EntityFrameworkOutboxStore<TContext> : IOutboxStore
         return UseAsync(
             async c =>
             {
-                var query = c.Set<OutboxDelivery>().Where(d => d.Status == OutboxDeliveryStatus.DeadLettered);
-                if (filter.DeliveryIds is not null)
-                {
-                    var ids = filter.DeliveryIds.ToList();
-                    query = query.Where(d => ids.Contains(d.Id));
-                }
-
-                if (filter.EventName is not null)
-                {
-                    var eventName = filter.EventName;
-                    query = query.Where(d => c.Set<OutboxMessage>().Any(m => m.Id == d.MessageId && m.EventName == eventName));
-                }
-
-                if (filter.SubscriptionId is { } subscriptionId)
-                {
-                    query = query.Where(d => d.SubscriptionId == subscriptionId);
-                }
-
-                if (filter.FromUtc is { } from)
-                {
-                    query = query.Where(d => d.LastAttemptAtUtc >= from);
-                }
-
-                if (filter.ToUtc is { } to)
-                {
-                    query = query.Where(d => d.LastAttemptAtUtc < to);
-                }
-
-                var dead = await query.ToListAsync(cancellationToken).ConfigureAwait(false);
+                var dead = await DeadLetters(c, filter).ToListAsync(cancellationToken).ConfigureAwait(false);
                 foreach (var delivery in dead)
                 {
                     delivery.Status = OutboxDeliveryStatus.Pending;
@@ -247,6 +219,67 @@ public sealed class EntityFrameworkOutboxStore<TContext> : IOutboxStore
                 return (await SaveWinnersAsync(c, dead, cancellationToken).ConfigureAwait(false)).Count;
             },
             cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<int> DiscardAsync(OutboxRequeueFilter filter, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return UseAsync(
+            async c =>
+            {
+                var dead = await DeadLetters(c, filter).ToListAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var delivery in dead)
+                {
+                    delivery.Status = OutboxDeliveryStatus.Discarded;
+                    delivery.CompletedAtUtc = nowUtc;
+                    delivery.NextAttemptAtUtc = null;
+                }
+
+                var discarded = await SaveWinnersAsync(c, dead, cancellationToken).ConfigureAwait(false);
+                var messageIds = discarded.Select(d => d.MessageId).Distinct().ToList();
+                if (messageIds.Count > 0)
+                {
+                    c.ChangeTracker.Clear();
+                    await CompleteMessagesAsync(c, c.Set<OutboxMessage>().Where(m => messageIds.Contains(m.Id)), messageIds.Count, cancellationToken).ConfigureAwait(false);
+                }
+
+                return discarded.Count;
+            },
+            cancellationToken);
+    }
+
+    private static IQueryable<OutboxDelivery> DeadLetters(DbContext c, OutboxRequeueFilter filter)
+    {
+        var query = c.Set<OutboxDelivery>().Where(d => d.Status == OutboxDeliveryStatus.DeadLettered);
+        if (filter.DeliveryIds is not null)
+        {
+            var ids = filter.DeliveryIds.ToList();
+            query = query.Where(d => ids.Contains(d.Id));
+        }
+
+        if (filter.EventName is not null)
+        {
+            var eventName = filter.EventName;
+            query = query.Where(d => c.Set<OutboxMessage>().Any(m => m.Id == d.MessageId && m.EventName == eventName));
+        }
+
+        if (filter.SubscriptionId is { } subscriptionId)
+        {
+            query = query.Where(d => d.SubscriptionId == subscriptionId);
+        }
+
+        if (filter.FromUtc is { } from)
+        {
+            query = query.Where(d => d.LastAttemptAtUtc >= from);
+        }
+
+        if (filter.ToUtc is { } to)
+        {
+            query = query.Where(d => d.LastAttemptAtUtc < to);
+        }
+
+        return query;
     }
 
     /// <inheritdoc />
@@ -329,7 +362,8 @@ public sealed class EntityFrameworkOutboxStore<TContext> : IOutboxStore
         var deliveries = c.Set<OutboxDelivery>();
         var done = await candidates
             .Where(m => m.Status == OutboxMessageStatus.Expanded
-                && !deliveries.Any(d => d.MessageId == m.Id && d.Status != OutboxDeliveryStatus.Completed && d.Status != OutboxDeliveryStatus.Skipped))
+                && !deliveries.Any(d => d.MessageId == m.Id && d.Status != OutboxDeliveryStatus.Completed
+                    && d.Status != OutboxDeliveryStatus.Skipped && d.Status != OutboxDeliveryStatus.Discarded))
             .OrderBy(m => m.Sequence)
             .Take(maxCount)
             .ToListAsync(cancellationToken).ConfigureAwait(false);

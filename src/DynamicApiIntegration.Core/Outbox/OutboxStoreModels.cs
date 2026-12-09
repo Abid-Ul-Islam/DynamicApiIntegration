@@ -37,7 +37,7 @@ public sealed record OutboxAttemptOutcome(Guid DeliveryId, string LeaseOwner, Da
     public string? Error { get; init; }
 }
 
-/// <summary>Selects dead-lettered deliveries to requeue. Every criterion given must match; an empty filter selects every dead letter.</summary>
+/// <summary>Selects dead-lettered deliveries to requeue or discard. Every criterion given must match; an empty filter selects every dead letter.</summary>
 public sealed class OutboxRequeueFilter
 {
     /// <summary>Only these deliveries.</summary>

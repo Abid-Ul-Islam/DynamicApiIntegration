@@ -83,6 +83,17 @@ public interface IOutboxStore
     /// <returns>The number of deliveries requeued.</returns>
     Task<int> RequeueAsync(OutboxRequeueFilter filter, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Marks dead-lettered deliveries matching the filter <see cref="OutboxDeliveryStatus.Discarded"/>, finished at
+    /// <paramref name="nowUtc"/> with their last error kept. A message whose deliveries are then all finished
+    /// (completed, skipped or discarded) completes, so it no longer holds its partition and cleanup can delete it.
+    /// </summary>
+    /// <param name="filter">Which dead letters to discard.</param>
+    /// <param name="nowUtc">The current time.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>The number of deliveries discarded.</returns>
+    Task<int> DiscardAsync(OutboxRequeueFilter filter, DateTimeOffset nowUtc, CancellationToken cancellationToken = default);
+
     /// <summary>Deletes completed messages, with their deliveries, that completed before the cutoff.</summary>
     /// <param name="completedBeforeUtc">The cutoff.</param>
     /// <param name="maxCount">The most messages to delete in this call.</param>

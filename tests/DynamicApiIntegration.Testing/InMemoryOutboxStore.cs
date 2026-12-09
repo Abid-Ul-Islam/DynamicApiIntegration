@@ -157,12 +157,42 @@ public sealed class InMemoryOutboxStore : IOutboxStore
             delivery.CompletedAtUtc = outcome.AttemptedAtUtc;
             delivery.NextAttemptAtUtc = null;
             var message = _messages[delivery.MessageId];
-            if (_deliveries.Values.Where(d => d.MessageId == message.Id).All(d => d.Status is OutboxDeliveryStatus.Completed or OutboxDeliveryStatus.Skipped))
-            {
-                message.Status = OutboxMessageStatus.Completed;
-                message.CompletedAtUtc = outcome.AttemptedAtUtc;
-            }
+            CompleteIfFinished(message, outcome.AttemptedAtUtc);
         });
+
+    /// <inheritdoc />
+    public Task<int> DiscardAsync(OutboxRequeueFilter filter, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var discarded = _deliveries.Values.Where(d => d.Status == OutboxDeliveryStatus.DeadLettered && Matches(filter, d)).ToList();
+            foreach (var delivery in discarded)
+            {
+                delivery.Status = OutboxDeliveryStatus.Discarded;
+                delivery.CompletedAtUtc = nowUtc;
+                delivery.NextAttemptAtUtc = null;
+            }
+
+            foreach (var messageId in discarded.Select(d => d.MessageId).Distinct())
+            {
+                CompleteIfFinished(_messages[messageId], nowUtc);
+            }
+
+            return Task.FromResult(discarded.Count);
+        }
+    }
+
+    private void CompleteIfFinished(OutboxMessage message, DateTimeOffset nowUtc)
+    {
+        if (message.Status == OutboxMessageStatus.Expanded
+            && _deliveries.Values.Where(d => d.MessageId == message.Id).All(d => d.Status is OutboxDeliveryStatus.Completed or OutboxDeliveryStatus.Skipped or OutboxDeliveryStatus.Discarded))
+        {
+            message.Status = OutboxMessageStatus.Completed;
+            message.CompletedAtUtc = nowUtc;
+        }
+    }
 
     /// <inheritdoc />
     public Task<bool> ScheduleAsync(OutboxAttemptOutcome outcome, DateTimeOffset nextAttemptAtUtc, CancellationToken cancellationToken = default) =>

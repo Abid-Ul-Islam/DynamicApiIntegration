@@ -31,8 +31,11 @@ public enum OutboxDeliveryStatus
     /// <summary>Finished without an HTTP call, for example because the execution mode resolved to Off.</summary>
     Skipped = 4,
 
-    /// <summary>Failed for good; kept until an operator requeues it.</summary>
+    /// <summary>Failed for good; kept until an operator requeues or discards it.</summary>
     DeadLettered = 5,
+
+    /// <summary>A dead letter an operator discarded: finished without delivery, so it no longer holds its partition.</summary>
+    Discarded = 6,
 }
 
 /// <summary>What a dead-lettered delivery does to later messages with the same partition key.</summary>

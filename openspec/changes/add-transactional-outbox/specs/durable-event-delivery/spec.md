@@ -112,6 +112,10 @@ A configurable policy SHALL decide what happens to a partition after a dead-lett
 - **WHEN** the policy is `Skip` and a delivery for `order-42` is dead-lettered
 - **THEN** later `order-42` messages are delivered
 
+#### Scenario: Operator discards a dead letter
+- **WHEN** the policy is `Block`, a delivery for `order-42` is dead-lettered, and an operator discards it
+- **THEN** the delivery is never sent, its last error is kept, later `order-42` messages are delivered, and its message completes once its other deliveries have finished
+
 ### Requirement: Execution mode evaluated at delivery time
 The execution mode SHALL be resolved when a delivery is attempted, not when the message is enqueued. A delivery that resolves to `Off` SHALL complete as skipped.
 

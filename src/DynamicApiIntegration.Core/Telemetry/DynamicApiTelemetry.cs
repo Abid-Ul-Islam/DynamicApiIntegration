@@ -98,6 +98,8 @@ public static class DynamicApiTelemetry
 
     internal static Counter<long> OutboxRequeued { get; } = Meter.CreateCounter<long>("dynamic_api.outbox.requeued", "{delivery}", "Dead-lettered outbox deliveries requeued by an operator.");
 
+    internal static Counter<long> OutboxDiscarded { get; } = Meter.CreateCounter<long>("dynamic_api.outbox.discarded", "{delivery}", "Dead-lettered outbox deliveries discarded by an operator.");
+
     internal static Counter<long> OutboxPurged { get; } = Meter.CreateCounter<long>("dynamic_api.outbox.purged", "{message}", "Completed outbox messages deleted by cleanup.");
 
     /// <summary>The backlog last read by a delivery worker in this process, reported by the outbox gauges.</summary>

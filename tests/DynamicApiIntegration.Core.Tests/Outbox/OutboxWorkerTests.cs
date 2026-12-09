@@ -233,6 +233,9 @@ public sealed class OutboxWorkerTests
         public Task<int> PurgeAsync(DateTimeOffset completedBeforeUtc, int maxCount, CancellationToken cancellationToken = default) =>
             inner.PurgeAsync(completedBeforeUtc, maxCount, cancellationToken);
 
+        public Task<int> DiscardAsync(OutboxRequeueFilter filter, DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
+            inner.DiscardAsync(filter, nowUtc, cancellationToken);
+
         public Task<OutboxStatistics> GetStatisticsAsync(OutboxDeadLetterPolicy deadLetterPolicy, CancellationToken cancellationToken = default) =>
             inner.GetStatisticsAsync(deadLetterPolicy, cancellationToken);
     }

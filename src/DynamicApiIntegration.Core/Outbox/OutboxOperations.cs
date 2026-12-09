@@ -19,6 +19,16 @@ public interface IOutboxOperations
     Task<int> RequeueAsync(OutboxRequeueFilter filter, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gives up on dead-lettered deliveries matching the filter: they are marked discarded and never sent. A discarded
+    /// delivery no longer holds its partition, and its message completes (and is later deleted by cleanup) once every
+    /// other delivery has finished.
+    /// </summary>
+    /// <param name="filter">Which dead letters to discard; ids, event name, subscription and last-attempt time range.</param>
+    /// <param name="cancellationToken">Cancels the discard.</param>
+    /// <returns>The number of deliveries discarded.</returns>
+    Task<int> DiscardAsync(OutboxRequeueFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Deletes completed messages, with their deliveries, that completed more than <see cref="OutboxOptions.Retention"/>
     /// ago. Messages with a dead-lettered or unfinished delivery are kept.
     /// </summary>
@@ -56,17 +66,7 @@ public sealed partial class OutboxOperations : IOutboxOperations
     /// <exception cref="ArgumentException">The time range is reversed, or the id list is empty.</exception>
     public async Task<int> RequeueAsync(OutboxRequeueFilter filter, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(filter);
-        if (filter.FromUtc > filter.ToUtc)
-        {
-            throw new ArgumentException("The requeue time range starts after it ends.", nameof(filter));
-        }
-
-        if (filter.DeliveryIds is { Count: 0 })
-        {
-            throw new ArgumentException("The requeue id list is empty; pass null to match any delivery.", nameof(filter));
-        }
-
+        Validate(filter);
         var count = await _store.RequeueAsync(filter, cancellationToken).ConfigureAwait(false);
         if (count > 0)
         {
@@ -75,6 +75,36 @@ public sealed partial class OutboxOperations : IOutboxOperations
 
         Log.Requeued(_logger, count, filter.EventName, filter.SubscriptionId);
         return count;
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="ArgumentException">The time range is reversed, or the id list is empty.</exception>
+    public async Task<int> DiscardAsync(OutboxRequeueFilter filter, CancellationToken cancellationToken = default)
+    {
+        Validate(filter);
+        var count = await _store.DiscardAsync(filter, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        if (count > 0)
+        {
+            DynamicApiTelemetry.OutboxDiscarded.Add(count);
+        }
+
+        Log.Discarded(_logger, count, filter.EventName, filter.SubscriptionId);
+        return count;
+    }
+
+    /// <summary>An empty id list or a reversed range is a mistake, never "everything".</summary>
+    private static void Validate(OutboxRequeueFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        if (filter.FromUtc > filter.ToUtc)
+        {
+            throw new ArgumentException("The time range starts after it ends.", nameof(filter));
+        }
+
+        if (filter.DeliveryIds is { Count: 0 })
+        {
+            throw new ArgumentException("The id list is empty; pass null to match any delivery.", nameof(filter));
+        }
     }
 
     /// <inheritdoc />
@@ -111,5 +141,8 @@ public sealed partial class OutboxOperations : IOutboxOperations
 
         [LoggerMessage(EventId = 6021, Level = LogLevel.Information, Message = "Deleted {Count} outbox messages completed before {Cutoff}.")]
         public static partial void Purged(ILogger logger, int count, DateTimeOffset cutoff);
+
+        [LoggerMessage(EventId = 6023, Level = LogLevel.Warning, Message = "Discarded {Count} dead-lettered outbox deliveries (event {EventName}, subscription {SubscriptionId}); they will not be sent.")]
+        public static partial void Discarded(ILogger logger, int count, string? eventName, Guid? subscriptionId);
     }
 }

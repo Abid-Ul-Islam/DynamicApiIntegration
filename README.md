@@ -449,8 +449,15 @@ await operations.RequeueAsync(new OutboxRequeueFilter { SubscriptionId = subscri
 await operations.RequeueAsync(OutboxRequeueFilter.ForIds(deliveryId), cancellationToken);
 ```
 
+If an event should never be sent (for example the order was cancelled), discard its dead letters instead. They are
+marked `Discarded` with their last error kept, and they no longer hold their partition:
+
+```csharp
+await operations.DiscardAsync(OutboxRequeueFilter.ForIds(deliveryId), cancellationToken);
+```
+
 Completed messages are deleted after `Retention` (7 days) by a cleanup worker that runs every hour. Dead letters are
-kept until they are requeued.
+kept until they are requeued or discarded.
 
 **Alerting.** Alert on these metrics (meter `DynamicApiIntegration`):
 
@@ -460,7 +467,7 @@ kept until they are requeued.
 | `dynamic_api.outbox.blocked_partitions` (gauge) | above 0: a partition is stuck behind a dead letter |
 | `dynamic_api.outbox.pending` (gauge) | keeps growing: workers are not keeping up |
 | `dynamic_api.outbox.delivery.lag` (histogram, s) | high percentiles: time from enqueue to delivery |
-| `dynamic_api.outbox.attempts`, `dead_letters`, `requeued`, `purged` (counters) | for dashboards |
+| `dynamic_api.outbox.attempts`, `dead_letters`, `requeued`, `discarded`, `purged` (counters) | for dashboards |
 
 The gauges are refreshed by the delivery worker every `StatisticsInterval` (30 s). Each attempt is traced as a
 `dynamic_api.outbox.deliver` span linked to the trace of the request that enqueued the event.

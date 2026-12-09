@@ -146,8 +146,10 @@ Tokens are stored as a JSON object. At delivery their values are `JsonElement`s,
 - It *links* to the enqueuing span, parsed from the stored `traceparent`/`tracestate`, rather than being its child: delivery happens later, possibly in another process, and may be retried many times.
 - The execution span `dynamic_api.execute` is a child of the delivery span.
 
-*Open question*
-- The spec lets an operator *discard* a dead letter, but no operation implements it yet.
+*Discard (added after milestone 19)*
+- `IOutboxOperations.DiscardAsync(filter)` gives up on matching dead letters. It takes the same filter and checks as requeue, adds the count to `dynamic_api.outbox.discarded`, and logs a warning.
+- `IOutboxStore.DiscardAsync(filter, nowUtc)` sets the new delivery status `Discarded` and the finish time, and keeps the last error, so the audit trail shows an operator gave up rather than a condition skipping the call.
+- A discarded delivery counts as finished: it no longer holds its partition, and its message completes once every delivery is completed, skipped or discarded. Cleanup then deletes the message.
 
 **D13 – EF Core store (milestone 18).**
 

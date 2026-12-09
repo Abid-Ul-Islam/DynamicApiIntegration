@@ -394,6 +394,33 @@ public abstract class OutboxStoreContractTests
     }
 
     [SkippableFact]
+    public async Task Discard_finishes_dead_letters_releases_the_partition_and_completes_the_message()
+    {
+        var store = await CreateStoreAsync();
+        var (create, createDeliveries) = await SeedAsync(store, Message("Order.Created", "order-42"), deliveries: 2);
+        var (_, update) = await SeedAsync(store, Message("Order.Updated", "order-42"));
+        await store.ClaimAsync(Claim("w1", T0));
+        await store.DeadLetterAsync(Outcome(createDeliveries[0].Id, "w1", T0, "HTTP 400"));
+        await store.CompleteAsync(Outcome(createDeliveries[1].Id, "w1", T0));
+        Assert.Empty(await store.ClaimAsync(Claim("w1", T0)));
+        var discardedAt = T0.AddHours(1);
+
+        Assert.Equal(1, await store.DiscardAsync(OutboxRequeueFilter.ForIds(createDeliveries[0].Id, update[0].Id), discardedAt));
+
+        var snapshot = await ReadAsync(store);
+        var discarded = snapshot.Delivery(createDeliveries[0].Id);
+        Assert.Equal(OutboxDeliveryStatus.Discarded, discarded.Status);
+        Assert.Equal("HTTP 400", discarded.LastError);
+        Assert.Equal(discardedAt, discarded.CompletedAtUtc);
+        Assert.Equal(OutboxMessageStatus.Completed, snapshot.Message(create.Id).Status);
+        Assert.Equal(OutboxDeliveryStatus.Pending, snapshot.Delivery(update[0].Id).Status);
+        Assert.Equal(0, await store.RequeueAsync(OutboxRequeueFilter.ForIds(createDeliveries[0].Id)));
+        Assert.Equal([update[0].Id], await ClaimIdsAsync(store, Claim("w1", discardedAt)));
+        Assert.Equal(new OutboxStatistics(1, 0, 0), await store.GetStatisticsAsync(OutboxDeadLetterPolicy.Block));
+        Assert.Equal(1, await store.PurgeAsync(discardedAt.AddSeconds(1), maxCount: 100));
+    }
+
+    [SkippableFact]
     public async Task Purge_deletes_only_messages_completed_before_the_cutoff()
     {
         var store = await CreateStoreAsync();

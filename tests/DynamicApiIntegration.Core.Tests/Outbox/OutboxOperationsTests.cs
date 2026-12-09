@@ -99,6 +99,39 @@ public sealed class OutboxRequeueAndCleanupTests
         await Assert.ThrowsAsync<ArgumentException>(() => operations.RequeueAsync(OutboxRequeueFilter.ForIds()));
     }
 
+    [Fact]
+    public async Task Operator_discards_a_dead_letter_and_the_blocked_partition_moves_on()
+    {
+        using var telemetry = new TelemetryCollector();
+        using var h = new OutboxHarness();
+        var (_, create) = h.AddRoute("create");
+        var (_, update) = h.AddRoute("update", eventName: "Order.Updated");
+        h.Respond(400, "create");
+        await h.EnqueueAsync("Order.Created", "order-42");
+        await h.EnqueueAsync("Order.Updated", "order-42");
+        await h.RunAsync();
+        Assert.Equal(OutboxDeliveryStatus.DeadLettered, h.Delivery(create.Id).Status);
+        Assert.Equal(OutboxDeliveryStatus.Pending, h.Delivery(update.Id).Status);
+
+        Assert.Equal(1, await Operations(h).DiscardAsync(OutboxRequeueFilter.ForIds(h.Delivery(create.Id).Id)));
+        await h.RunAsync();
+
+        Assert.Equal(OutboxDeliveryStatus.Discarded, h.Delivery(create.Id).Status);
+        Assert.Equal(OutboxDeliveryStatus.Completed, h.Delivery(update.Id).Status);
+        Assert.Equal(["/v1/create/42", "/v1/update/42"], h.SentPaths);
+        Assert.Contains(telemetry.Measurements, m => m.Instrument == "dynamic_api.outbox.discarded" && m.Value == 1);
+    }
+
+    [Fact]
+    public async Task Discard_rejects_a_reversed_range_or_an_empty_id_list()
+    {
+        using var h = new OutboxHarness();
+        var operations = Operations(h);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => operations.DiscardAsync(new OutboxRequeueFilter { FromUtc = OutboxHarness.T0.AddHours(1), ToUtc = OutboxHarness.T0 }));
+        await Assert.ThrowsAsync<ArgumentException>(() => operations.DiscardAsync(OutboxRequeueFilter.ForIds()));
+    }
+
     // ----- Cleanup (task 4.1) ----------------------------------------------------------------------------
 
     [Fact]
