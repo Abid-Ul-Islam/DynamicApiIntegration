@@ -59,6 +59,19 @@ public class IntegrationConfigurationValidatorTests
         Assert.Contains(_validator.Validate(endpoint).Errors, i => i.Field == nameof(ApiEndpoint.BaseUrl));
     }
 
+    [Theory]
+    [InlineData("https://user:password@api.example.com/v1", "user information")]
+    [InlineData("https://api.example.com/v1#fragment", "fragment")]
+    public void Base_url_must_not_contain_user_info_or_a_fragment(string baseUrl, string expected)
+    {
+        var endpoint = ValidEndpoint();
+        endpoint.BaseUrl = baseUrl;
+
+        var issue = Assert.Single(_validator.Validate(endpoint).Errors);
+        Assert.Equal(nameof(ApiEndpoint.BaseUrl), issue.Field);
+        Assert.Contains(expected, issue.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Malformed_extra_headers_json_identifies_subscription_and_field()
     {

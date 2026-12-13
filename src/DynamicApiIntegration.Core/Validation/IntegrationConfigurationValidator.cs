@@ -35,6 +35,18 @@ public sealed class IntegrationConfigurationValidator
         {
             issues.Error(nameof(ApiEndpoint.BaseUrl), "Must be an absolute http or https URL.");
         }
+        else
+        {
+            if (uri.UserInfo.Length > 0)
+            {
+                issues.Error(nameof(ApiEndpoint.BaseUrl), "Must not contain user information.");
+            }
+
+            if (uri.Fragment.Length > 0)
+            {
+                issues.Error(nameof(ApiEndpoint.BaseUrl), "Must not contain a fragment.");
+            }
+        }
 
         if (endpoint.DefaultTimeoutSeconds <= 0)
         {
