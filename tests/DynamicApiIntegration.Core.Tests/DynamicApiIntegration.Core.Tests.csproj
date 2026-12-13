@@ -16,6 +16,10 @@
     <ProjectReference Include="..\DynamicApiIntegration.Testing\DynamicApiIntegration.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>
